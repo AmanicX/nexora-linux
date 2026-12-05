@@ -7,7 +7,7 @@ set -Eeuo pipefail
 
 generate_and_publish_grub_config() {
     local destination="$1" defaults="$2" backup="$3" staged=""
-    if staged="$(sudo mktemp "${destination}.eva.XXXXXXXX")" &&
+    if staged="$(sudo mktemp "${destination}.nexora.XXXXXXXX")" &&
        sudo grub-mkconfig -o "${staged}" &&
        sudo test -s "${staged}" &&
        sudo grub-script-check "${staged}" &&
@@ -54,7 +54,7 @@ run_grub() {
         step_warn "GRUB defaults not found. Leaving bootloader configuration unchanged."
         return 0
     fi
-    local defaults_backup="/etc/default/grub.bak-eva-$(date +%Y%m%d%H%M%S)"
+    local defaults_backup="/etc/default/grub.bak-nexora-$(date +%Y%m%d%H%M%S)"
     sudo cp /etc/default/grub "${defaults_backup}"
 
     # 2. Deploy Theme to /boot/grub/themes/hyperfluent

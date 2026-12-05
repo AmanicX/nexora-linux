@@ -1,4 +1,9 @@
-# AstraOS Decisions
+# Archived AstraOS Decisions
+
+> Historical planning record only. AstraOS was the old name of this desktop
+> project; the current product is **Nexora**. Paths, ISO plans and package
+> names below are not current installation instructions. See
+> [BRANDING.md](BRANDING.md) and [README.md](../README.md).
 
 Every entry is a choice that is not obvious from the build brief, with the
 reason and the verification status. Superseded decisions remain for history.
@@ -445,4 +450,3 @@ The installer runs under a supervised worker that never silently exits. Every
 exception, network hiccup, or non-zero exit from pacstrap or post-install hooks is
 intercepted, displayed with full cause and log details, and offers immediate
 retry without repartitioning.
-

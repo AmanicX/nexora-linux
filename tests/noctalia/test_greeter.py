@@ -64,7 +64,7 @@ class PreviewTests(unittest.TestCase):
             (theme / "configs").mkdir(parents=True)
             (theme / "backgrounds").mkdir()
             (theme / "metadata.desktop").write_text("ConfigFile=configs/default.conf\n")
-            (theme / "backgrounds/eva-wallpaper.jpg").write_bytes(b"installed background")
+            (theme / "backgrounds/nexora-wallpaper.jpg").write_bytes(b"installed background")
             source = ('[LockScreen]\nbackground = ""\nuse-background-color = true\n'
                       '[LoginScreen]\nbackground = ""\nuse-background-color = true\n')
             (theme / "configs/gruvbox.conf").write_text(source)
@@ -78,13 +78,13 @@ class PreviewTests(unittest.TestCase):
                  patch.object(backend.subprocess, "Popen"):
                 backend.preview("gruvbox")
             config = (isolated / "configs/gruvbox.conf").read_text()
-            self.assertEqual(config.count('background = "eva-wallpaper.jpg"'), 2)
+            self.assertEqual(config.count('background = "nexora-wallpaper.jpg"'), 2)
             self.assertEqual(config.count("use-background-color = false"), 2)
-            with Image.open(isolated / "backgrounds/eva-wallpaper.jpg") as preview:
+            with Image.open(isolated / "backgrounds/nexora-wallpaper.jpg") as preview:
                 self.assertEqual(preview.format, "JPEG")
                 self.assertEqual(preview.getpixel((0, 0)), (254, 0, 0))
             self.assertEqual((theme / "configs/gruvbox.conf").read_text(), source)
-            self.assertEqual((theme / "backgrounds/eva-wallpaper.jpg").read_bytes(), b"installed background")
+            self.assertEqual((theme / "backgrounds/nexora-wallpaper.jpg").read_bytes(), b"installed background")
 
     def test_wallpaper_unavailable_does_not_start_preview(self):
         with tempfile.TemporaryDirectory() as directory:

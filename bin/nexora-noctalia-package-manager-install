@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install the Eva launcher provider into the normal Noctalia profile.
+# Install the Nexora launcher provider into the normal Noctalia profile.
 set -Eeuo pipefail
 
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
@@ -45,7 +45,7 @@ if path.exists():
         ):
             print("managed")
         else:
-            raise SystemExit(f"{path} already defines [plugins]; merge the Eva plugin source manually")
+            raise SystemExit(f"{path} already defines [plugins]; merge the Nexora plugin source manually")
 PY
 )"
 
@@ -75,20 +75,20 @@ if path.is_file() and not path.is_symlink():
         path.write_text(text.replace(old, new), encoding="utf-8")
 PY
 mkdir -p -- "${HOME}/.local/bin"
-install -m 755 -- "${root}/bin/eva-webapp-browser" "${HOME}/.local/bin/eva-webapp-browser"
+install -m 755 -- "${root}/bin/nexora-webapp-browser" "${HOME}/.local/bin/nexora-webapp-browser"
 python3 - "${plugins}/package-manager" <<'PY'
 import importlib.util
 from pathlib import Path
 import sys
 
 source = Path(sys.argv[1]) / "backend.py"
-spec = importlib.util.spec_from_file_location("eva_package_manager", source)
+spec = importlib.util.spec_from_file_location("nexora_package_manager", source)
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 module.migrate_webapps()
 PY
 # Do not overwrite a custom portal preference: the user may have another
-# picker configured. New Eva profiles use Luciole's FileChooser portal.
+# picker configured. New Nexora profiles use Luciole's FileChooser portal.
 if [[ ! -e "${config_home}/xdg-desktop-portal/niri-portals.conf" ]]; then
     mkdir -p -- "${config_home}/xdg-desktop-portal"
     cp -- "${portal_config}" "${config_home}/xdg-desktop-portal/niri-portals.conf"
@@ -108,13 +108,13 @@ missing = [name for name in ("apex/greeter", "apex/winexe", "apex/customization"
 if missing:
     match = re.search(r'(?m)^\[plugins\]\n(?:[^\[]*?\n)*?enabled = (\[[^\n]*\])$', original)
     if not match or "apex/package-manager" not in enabled:
-        raise SystemExit("Cannot safely add the Eva plugins to the existing registry")
+        raise SystemExit("Cannot safely add the Nexora plugins to the existing registry")
     replacement = match[1][:-1] + "".join(', "' + name + '"' for name in missing) + "]"
     updated = original[:match.start(1)] + replacement + original[match.end(1):]
     tomllib.loads(updated)
     path.write_text(updated, encoding="utf-8")
 PY
-    printf 'Eva Noctalia package manager updated in %s\n' "${config}"
+    printf 'Nexora Noctalia package manager updated in %s\n' "${config}"
     enable_running_customization
     exit 0
 fi
@@ -145,12 +145,12 @@ if "panel" not in config.get("shell", {}):
     )
 sections.append(
     '[plugins]\nenabled = ["apex/package-manager", "apex/greeter", "apex/winexe", "apex/customization"]\nauto_update = "none"\n\n'
-    '[[plugins.source]]\nname = "eva-local"\nkind = "path"\n'
+    '[[plugins.source]]\nname = "nexora-local"\nkind = "path"\n'
     f"location = {json.dumps(str(source))}\nenabled = true\n\n"
     '[plugin_settings."apex/package-manager"]\nenable_changes = true'
 )
 path.write_text(original.rstrip() + "\n\n" + "\n\n".join(sections) + "\n", encoding="utf-8")
 tomllib.loads(path.read_text(encoding="utf-8"))
 PY
-printf 'Eva Noctalia package manager installed in %s\n' "${config}"
+printf 'Nexora Noctalia package manager installed in %s\n' "${config}"
 enable_running_customization

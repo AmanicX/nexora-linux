@@ -1,6 +1,6 @@
 # AstraOS Phase 0 Audit
 
-> Historical AstraOS/ISO planning record, not the Eva Linux v2.1 validation
+> Historical AstraOS/ISO planning record, not Nexora validation
 > report. Paths and test claims below describe that earlier project. For the
 > current desktop installer, see [INSTALLER.md](INSTALLER.md), and for v2.1
 > fixes see [../CHANGELOG.md](../CHANGELOG.md).

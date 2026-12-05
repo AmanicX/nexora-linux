@@ -42,7 +42,7 @@ run_aur_helper() {
 
         step_info "Installing ${target_helper}-bin from AUR..."
         if (
-            build_dir="$(mktemp -d "${TMPDIR:-/tmp}/eva-${target_helper}.XXXXXXXX")" || exit 1
+            build_dir="$(mktemp -d "${TMPDIR:-/tmp}/nexora-${target_helper}.XXXXXXXX")" || exit 1
             trap 'rm -rf -- "${build_dir}"' EXIT
             trap 'exit 130' INT
             trap 'exit 143' TERM

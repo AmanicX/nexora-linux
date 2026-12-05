@@ -43,7 +43,8 @@ POPULAR = (
 NAME = re.compile(r"^[a-zA-Z0-9@._+:-]{1,120}$")
 WEBAPP_ID = re.compile(r"^apex-webapp-([a-f0-9]{16})[.]desktop$")
 LEGACY_WEBAPP = re.compile(r'Exec=helium-browser --app="([^"]+)"')
-WEBAPP_BROWSER = re.compile(r'Exec=[^ ]+/eva-webapp-browser "([^"]+)"')
+WEBAPP_BROWSER = re.compile(r'Exec=[^ ]+/nexora-webapp-browser "([^"]+)"')
+OLD_WEBAPP_BROWSER = re.compile(r'Exec=[^ ]+/eva-webapp-browser "([^"]+)"')
 WEBKIT_WEBAPP = re.compile(r'Exec=[^ ]+/eva-webapp --id=[a-f0-9]{16} --url="([^"]+)"')
 ACTIVE_CHILD = None
 
@@ -93,12 +94,12 @@ def webapps():
 
 
 def webapp_exec(url):
-    launcher = Path.home() / ".local/bin/eva-webapp-browser"
+    launcher = Path.home() / ".local/bin/nexora-webapp-browser"
     return f'Exec={launcher} "{url.replace("%", "%%")}"'
 
 
 def migrate_webapps():
-    """Change only known Eva-owned shortcuts, preserving originals for recovery."""
+    """Update only managed shortcuts, retaining the original for recovery."""
     for path in webapp_dir().glob("apex-webapp-*.desktop"):
         if not WEBAPP_ID.fullmatch(path.name) or path.is_symlink() or not path.is_file():
             continue
@@ -106,7 +107,8 @@ def migrate_webapps():
         if "X-Apex-Managed=true" not in content.splitlines():
             continue
         original = next((line for line in content.splitlines() if line.startswith("Exec=")), "")
-        match = LEGACY_WEBAPP.fullmatch(original) or WEBKIT_WEBAPP.fullmatch(original)
+        match = (LEGACY_WEBAPP.fullmatch(original) or WEBKIT_WEBAPP.fullmatch(original)
+                 or OLD_WEBAPP_BROWSER.fullmatch(original))
         if not match:
             continue
         url = check_url(match.group(1).replace("%%", "%"))
@@ -226,7 +228,8 @@ def refresh_managed_icon(entry_id):
     if "Icon=web-browser" not in content.splitlines():
         return False
     exec_line = next((line for line in content.splitlines() if line.startswith("Exec=")), "")
-    exec_match = WEBAPP_BROWSER.fullmatch(exec_line) or LEGACY_WEBAPP.fullmatch(exec_line)
+    exec_match = (WEBAPP_BROWSER.fullmatch(exec_line) or OLD_WEBAPP_BROWSER.fullmatch(exec_line)
+                  or LEGACY_WEBAPP.fullmatch(exec_line))
     if not exec_match:
         return False
     icon_data = fetch_favicon(check_url(exec_match.group(1).replace("%%", "%")))

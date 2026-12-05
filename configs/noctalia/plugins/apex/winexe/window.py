@@ -28,15 +28,15 @@ class Window:
         self.window.connect("destroy", lambda *_: app.release())
         self.window.set_default_size(520, 330)
         self.window.set_resizable(False)
-        self.window.add_css_class("eva-winexe")
+        self.window.add_css_class("nexora-winexe")
         css = Gtk.CssProvider()
         if len(accent) == 7 and accent.startswith("#"):
             try:
                 int(accent[1:], 16)
                 css.load_from_data(
-                    f"window.eva-winexe {{ background-color: #0B0E13; color: #FFFFFF;"
+                    f"window.nexora-winexe {{ background-color: #0B0E13; color: #FFFFFF;"
                     f" border: 2px solid {accent}; }}"
-                    "window.eva-winexe headerbar { background-color: #0B0E13; color: #FFFFFF; }"
+                    "window.nexora-winexe headerbar { background-color: #0B0E13; color: #FFFFFF; }"
                 )
                 Gtk.StyleContext.add_provider_for_display(
                     self.window.get_display(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION

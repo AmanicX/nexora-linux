@@ -17,8 +17,8 @@ VIDEO = {"rei", "ken", "silvia"}
 DEFAULT = {"default", "default-left", "default-right"}
 PRESET = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 PALETTES = Path.home() / ".local/state/noctalia/community-palettes"
-SELECTOR = "/usr/local/libexec/eva-greeter-select"
-SYNC = "/usr/local/bin/eva-wallpaper-sync"
+SELECTOR = "/usr/local/libexec/nexora-greeter-select"
+SYNC = "/usr/local/bin/nexora-wallpaper-sync"
 SETTINGS = Path.home() / ".local/state/noctalia/settings.toml"
 
 
@@ -37,7 +37,7 @@ def presets():
         raise ValueError("SilentSDDM is not installed")
     return sorted(
         path.stem for path in (THEME / "configs").glob("*.conf")
-        if PRESET.fullmatch(path.stem) and path.stem != "eva" and not path.is_symlink()
+        if PRESET.fullmatch(path.stem) and path.stem not in ("eva", "nexora") and not path.is_symlink()
     )
 
 
@@ -89,7 +89,7 @@ def preview_wallpaper(directory, name):
 
     source = (THEME / "configs" / f"{name}.conf").read_text(encoding="utf-8")
     source, backgrounds = re.subn(
-        r'(?m)^background\s*=.*$', 'background = "eva-wallpaper.jpg"', source,
+        r'(?m)^background\s*=.*$', 'background = "nexora-wallpaper.jpg"', source,
     )
     source, colors = re.subn(
         r"(?m)^use-background-color\s*=.*$", "use-background-color = false", source,
@@ -101,14 +101,14 @@ def preview_wallpaper(directory, name):
     background_dir = directory / "backgrounds"
     background_dir.mkdir()
     for asset in (THEME / "backgrounds").iterdir():
-        if asset.name != "eva-wallpaper.jpg":
+        if asset.name not in ("eva-wallpaper.jpg", "nexora-wallpaper.jpg"):
             (background_dir / asset.name).symlink_to(asset)
     with Image.open(current_wallpaper()) as image:
         if image.width * image.height > 36_000_000:
             raise ValueError("Wallpaper exceeds the 36 megapixel input limit")
         image = ImageOps.exif_transpose(image).convert("RGB")
         image.thumbnail((3840, 2160))
-        image.save(background_dir / "eva-wallpaper.jpg", "JPEG")
+    image.save(background_dir / "nexora-wallpaper.jpg", "JPEG")
 
 
 def preview(name):
@@ -121,7 +121,7 @@ def preview(name):
     )
     if count != 1:
         raise ValueError("SilentSDDM metadata has no ConfigFile")
-    directory = Path(tempfile.mkdtemp(prefix="eva-greeter-preview-"))
+    directory = Path(tempfile.mkdtemp(prefix="nexora-greeter-preview-"))
     for item in THEME.iterdir():
         if item.name != "metadata.desktop" and (
             name in VIDEO or item.name not in ("configs", "backgrounds")

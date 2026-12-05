@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Launch an Eva web shortcut with the user's default browser.
+# Launch a Nexora web shortcut with the user's default browser.
 # Chromium-family browsers support --app; others open the URL normally.
 set -euo pipefail
 
 url="${1:-}"
 if [[ "${url}" != https://* ]]; then
-    printf 'Eva web apps require an HTTPS URL.\n' >&2
+    printf 'Nexora web apps require an HTTPS URL.\n' >&2
     exit 2
 fi
 

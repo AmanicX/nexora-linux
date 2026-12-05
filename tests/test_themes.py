@@ -83,10 +83,10 @@ class ThemeTests(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             preset = configparser.ConfigParser()
-            preset.read(theme / "configs/eva.conf")
-            self.assertEqual(preset["LockScreen"]["background"], '"eva-wallpaper.jpg"')
-            self.assertEqual(preset["LoginScreen"]["background"], '"eva-wallpaper.jpg"')
-            self.assertIn("ConfigFile=configs/eva.conf", (theme / "metadata.desktop").read_text())
+            preset.read(theme / "configs/nexora.conf")
+            self.assertEqual(preset["LockScreen"]["background"], '"nexora-wallpaper.jpg"')
+            self.assertEqual(preset["LoginScreen"]["background"], '"nexora-wallpaper.jpg"')
+            self.assertIn("ConfigFile=configs/nexora.conf", (theme / "metadata.desktop").read_text())
 
     def test_skipped_sddm_is_not_enabled_just_because_installed(self):
         script = """

@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-api = runpy.run_path(str(ROOT / "bin/eva-greeter-select"))
+api = runpy.run_path(str(ROOT / "bin/nexora-greeter-select"))
 
 
 class GreeterSelectionTests(unittest.TestCase):
@@ -28,7 +28,7 @@ class GreeterSelectionTests(unittest.TestCase):
                     self.assertEqual(rendered, original)
                     self.assertEqual(rendered.count(f'background = "{name}.mp4"'), 2)
                 else:
-                    self.assertEqual(rendered.count('background = "eva-wallpaper.jpg"'), 2)
+                    self.assertEqual(rendered.count('background = "nexora-wallpaper.jpg"'), 2)
                     self.assertEqual(rendered.count("use-background-color = false"), 2)
 
     def test_wallpaper_overrides_both_backgrounds_except_animated(self):
@@ -37,7 +37,7 @@ class GreeterSelectionTests(unittest.TestCase):
             '[LoginScreen]\nbackground = "original.mp4"\nuse-background-color = true\n'
         )
         selected = api["render_preset"](original, "gruvbox")
-        self.assertEqual(selected.count('background = "eva-wallpaper.jpg"'), 2)
+        self.assertEqual(selected.count('background = "nexora-wallpaper.jpg"'), 2)
         self.assertEqual(selected.count("use-background-color = false"), 2)
         for name in api["ANIMATED"]:
             animated = original.replace("original.mp4", f"{name}.mp4")
@@ -53,12 +53,13 @@ class GreeterSelectionTests(unittest.TestCase):
             configs = theme / "configs"
             configs.mkdir()
             metadata = theme / "metadata.desktop"
-            metadata.write_text("ConfigFile=configs/eva.conf\n")
+            metadata.write_text("ConfigFile=configs/nexora.conf\n")
             original = (
                 '[LockScreen]\nbackground = "old.jpg"\nuse-background-color = true\n'
                 '[LoginScreen]\nbackground = "old.jpg"\nuse-background-color = true\n'
             )
             (configs / "default.conf").write_text(original)
+            (configs / "nexora.conf").write_text("before")
             (configs / "eva.conf").write_text("previous")
             selector = api["select"]
             with patch.dict(selector.__globals__, {"THEME": theme, "require_trusted": lambda _: None}):
@@ -67,9 +68,10 @@ class GreeterSelectionTests(unittest.TestCase):
                 self.assertEqual((configs / "eva.conf").read_text(), "previous")
                 selector("default")
             self.assertEqual((configs / "default.conf").read_text(), original)
-            self.assertEqual(metadata.read_text(), "ConfigFile=configs/eva.conf\n")
-            self.assertIn('background = "eva-wallpaper.jpg"', (configs / "eva.conf").read_text())
-            self.assertEqual(os.stat(configs / "eva.conf").st_mode & 0o777, 0o644)
+            self.assertEqual(metadata.read_text(), "ConfigFile=configs/nexora.conf\n")
+            self.assertIn('background = "nexora-wallpaper.jpg"', (configs / "nexora.conf").read_text())
+            self.assertEqual((configs / "eva.conf").read_text(), "previous")
+            self.assertEqual(os.stat(configs / "nexora.conf").st_mode & 0o777, 0o644)
 
     def test_refuses_unexpected_greeter_configuration(self):
         with tempfile.TemporaryDirectory() as directory:

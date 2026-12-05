@@ -23,17 +23,17 @@ run_backup() {
     local backup_dir old_umask
     old_umask="$(umask)"
     umask 077
-    mkdir -p "${HOME}/eva_backups"
-    backup_dir="$(mktemp -d "${HOME}/eva_backups/backup_${timestamp}_XXXXXX")"
+    mkdir -p "${HOME}/nexora_backups"
+    backup_dir="$(mktemp -d "${HOME}/nexora_backups/backup_${timestamp}_XXXXXX")"
     mkdir -p "${backup_dir}/config" "${backup_dir}/state" "${backup_dir}/system"
     umask "${old_umask}"
 
     local manifest="${backup_dir}/manifest.txt"
     {
-        echo "# Eva Linux v2 Backup Manifest"
+        echo "# Nexora Backup Manifest"
         echo "# Created: $(date)"
         echo "# Target: ${backup_dir}"
-        echo "# Restore command: eva-restore ${backup_dir}"
+        echo "# Restore command: nexora-restore ${backup_dir}"
         echo ""
     } > "${manifest}"
 
@@ -81,5 +81,5 @@ run_backup() {
     fi
 
     step_success "Backup completed successfully (${backup_dir})"
-    step_info "To restore this backup at any time, run: eva-restore"
+    step_info "To restore this backup at any time, run: nexora-restore"
 }

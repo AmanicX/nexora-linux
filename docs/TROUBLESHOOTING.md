@@ -10,7 +10,7 @@ This will report any syntax errors in `config.kdl` or included `.kdl` files.
 ### 2. Cheatsheet popup does not appear
 Check if Quickshell is running:
 ```bash
-eva-keybinds-toggle
+nexora-keybinds-toggle
 ```
 Or start the daemon manually:
 ```bash
@@ -22,9 +22,9 @@ For old installations, remove the insecure legacy rule first; see
 [SECURITY.md](SECURITY.md). In v2.1, validate the per-user rule and inspect
 watcher logs:
 ```bash
-sudo visudo -cf "/etc/sudoers.d/eva-wallpaper-$(id -un)"
-journalctl --user -u eva-wallpaper-sync.service -n 50
-eva-wallpaper-sync
+sudo visudo -cf "/etc/sudoers.d/nexora-wallpaper-$(id -un)"
+journalctl --user -u nexora-wallpaper-sync.service -n 50
+nexora-wallpaper-sync
 ```
 Do not restore the old passwordless `cp` rule. The watcher uses `sudo -n` and
 reports permission failure rather than prompting from a background process.

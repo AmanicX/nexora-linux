@@ -7,9 +7,9 @@ set -Eeuo pipefail
 
 configure_sddm_preset() {
     local theme_dir="$1"
-    sudo cp -- "${theme_dir}/configs/default.conf" "${theme_dir}/configs/eva.conf"
-    sudo sed -i 's|^background[[:space:]]*=.*|background = "eva-wallpaper.jpg"|' "${theme_dir}/configs/eva.conf"
-    sudo sed -i 's|^ConfigFile=.*|ConfigFile=configs/eva.conf|' "${theme_dir}/metadata.desktop"
+    sudo cp -- "${theme_dir}/configs/default.conf" "${theme_dir}/configs/nexora.conf"
+    sudo sed -i 's|^background[[:space:]]*=.*|background = "nexora-wallpaper.jpg"|' "${theme_dir}/configs/nexora.conf"
+    sudo sed -i 's|^ConfigFile=.*|ConfigFile=configs/nexora.conf|' "${theme_dir}/metadata.desktop"
 }
 
 run_sddm() {
@@ -39,19 +39,19 @@ run_sddm() {
     sudo mkdir -p /usr/share/sddm/themes/silent
     sudo cp -r "${sddm_theme_src}"/* /usr/share/sddm/themes/silent/
 
-    # 2. Deploy Eva Wallpaper to Theme Backgrounds
+    # 2. Deploy Nexora Wallpaper to Theme Backgrounds
     step_info "Configuring default theme wallpaper..."
     sudo mkdir -p /usr/share/sddm/themes/silent/backgrounds
-    sudo cp "${script_root}/assets/wallpapers/wallpaperflare.com_wallpaper(22).jpg" /usr/share/sddm/themes/silent/backgrounds/eva-wallpaper.jpg
+    sudo cp "${script_root}/assets/wallpapers/wallpaperflare.com_wallpaper(22).jpg" /usr/share/sddm/themes/silent/backgrounds/nexora-wallpaper.jpg
 
-    # 3. Create clean eva preset pointing to eva-wallpaper.jpg
+    # 3. Create clean Nexora preset pointing to nexora-wallpaper.jpg
     configure_sddm_preset /usr/share/sddm/themes/silent
 
     # 4. Configure SDDM
     step_info "Writing SDDM configuration..."
     sudo mkdir -p /etc/sddm.conf.d
 
-    cat << 'CONF' | sudo tee /etc/sddm.conf.d/eva.conf >/dev/null
+    cat << 'CONF' | sudo tee /etc/sddm.conf.d/nexora.conf >/dev/null
 [General]
 DisplayServer=x11
 Numlock=on
@@ -74,5 +74,5 @@ Session=niri.desktop
 CONF
 
     export SDDM_CONFIGURED=1
-    step_success "SilentSDDM theme configured with Eva Linux wallpaper"
+    step_success "SilentSDDM theme configured with Nexora wallpaper"
 }

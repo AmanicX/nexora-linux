@@ -1,29 +1,35 @@
 #!/usr/bin/env bash
 # ==============================================================================
-#  ✦ Eva Linux v2 — Configuration Restoration Utility
+#  ✦ Nexora — Configuration Restoration Utility
 # ==============================================================================
 
 set -Eeuo pipefail
 
-BACKUP_ROOT="${HOME}/eva_backups"
+BACKUP_ROOT="${HOME}/nexora_backups"
+LEGACY_BACKUP_ROOT="${HOME}/eva_backups"
 
-if [[ ! -d "${BACKUP_ROOT}" ]]; then
-    printf "No Eva backups found in %s\n" "${BACKUP_ROOT}" >&2
+if [[ ! -d "${BACKUP_ROOT}" && ! -d "${LEGACY_BACKUP_ROOT}" ]]; then
+    printf "No Nexora backups found in %s or %s\n" "${BACKUP_ROOT}" "${LEGACY_BACKUP_ROOT}" >&2
     exit 1
 fi
 
 # List available backups
-mapfile -t BACKUPS < <(find "${BACKUP_ROOT}" -maxdepth 1 -type d -name "backup_*" | sort -r)
+BACKUPS=()
+for root in "${BACKUP_ROOT}" "${LEGACY_BACKUP_ROOT}"; do
+    if [[ -d "${root}" ]]; then
+        while IFS= read -r backup; do BACKUPS+=("${backup}"); done < <(find "${root}" -maxdepth 1 -type d -name "backup_*" | sort -r)
+    fi
+done
 
 if [[ ${#BACKUPS[@]} -eq 0 ]]; then
-    printf "No backups found in %s\n" "${BACKUP_ROOT}" >&2
+    printf "No Nexora backups found in %s or %s\n" "${BACKUP_ROOT}" "${LEGACY_BACKUP_ROOT}" >&2
     exit 1
 fi
 
 TARGET_BACKUP="${1:-}"
 
 if [[ -z "${TARGET_BACKUP}" ]]; then
-    printf "\n=== Eva Linux Available Backups ===\n"
+    printf "\n=== Nexora Available Backups ===\n"
     for i in "${!BACKUPS[@]}"; do
         b_name="$(basename "${BACKUPS[$i]}")"
         b_time="$(stat -c %y "${BACKUPS[$i]}" | cut -d. -f1)"
@@ -51,8 +57,8 @@ if [[ ! "${confirm}" =~ ^[Yy]$ ]]; then
     exit 0
 fi
 
-mkdir -p -- "${HOME}/.local/state/eva"
-exec {RESTORE_LOCK}> "${HOME}/.local/state/eva/restore.lock"
+mkdir -p -- "${HOME}/.local/state/nexora"
+exec {RESTORE_LOCK}> "${HOME}/.local/state/nexora/restore.lock"
 if ! flock -n "${RESTORE_LOCK}"; then
     printf 'Another restoration is already running.\n' >&2
     exit 1
@@ -109,7 +115,7 @@ fi
 
 for i in "${!sources[@]}"; do
     mkdir -p -- "$(dirname -- "${destinations[$i]}")"
-    stage="$(mktemp -d "$(dirname -- "${destinations[$i]}")/.eva-restore.XXXXXXXX")"
+    stage="$(mktemp -d "$(dirname -- "${destinations[$i]}")/.nexora-restore.XXXXXXXX")"
     stages+=("${stage}")
     # Independent contents even when restoring a legacy symlink-based snapshot.
     cp -aL -- "${sources[$i]}" "${stage}/new"

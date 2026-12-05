@@ -1,4 +1,4 @@
-# Eva Linux interactive Zsh configuration (user aliases belong in ~/.zshrc.local).
+# Nexora interactive Zsh configuration (user aliases belong in ~/.zshrc.local).
 [[ -o interactive ]] || return
 export PATH="$HOME/.local/bin:$HOME/bin:$PATH"
 export EDITOR="${EDITOR:-nvim}"

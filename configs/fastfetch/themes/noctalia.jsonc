@@ -1,6 +1,7 @@
 {
   "logo": {
-    "source": "/usr/share/astra/branding/astra-ascii.txt",
+    "source": "NEXORA",
+    "type": "data",
     "color": {
       "1": "cyan",
       "2": "yellow"

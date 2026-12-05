@@ -1,6 +1,6 @@
-# Eva Linux v2 Stable — Upstream Credits & Attribution
+# Nexora v2 Stable — Upstream Credits & Attribution
 
-Eva Linux is built upon the ingenuity, craft, and generosity of the open-source community. This document formally recognizes and credits the creators, maintainers, and contributors whose projects make Eva Linux possible.
+Nexora is built upon the ingenuity, craft, and generosity of the open-source community. This document formally recognizes and credits the creators, maintainers, and contributors whose projects make Nexora possible.
 
 ---
 
@@ -9,20 +9,20 @@ Eva Linux is built upon the ingenuity, craft, and generosity of the open-source 
 ### [Niri](https://github.com/YaLixDee/niri)
 - **Author / Maintainer:** YaLixDee and contributors
 - **License:** GPL-3.0-or-later
-- **Role in Eva Linux:** Window Compositor
-- **Contribution:** Provides the scrollable tiling window manager architecture that defines the fluid, infinite horizontal desktop interaction model of Eva Linux.
+- **Role in Nexora:** Window Compositor
+- **Contribution:** Provides the scrollable tiling window manager architecture that defines the fluid, infinite horizontal desktop interaction model of Nexora.
 
 ### [Noctalia](https://github.com/noctalia-dev/noctalia) (v5)
 - **Author / Maintainer:** Clement Fombonne and the Noctalia development team
 - **License:** MIT
-- **Role in Eva Linux:** Desktop Shell & UI Environment
+- **Role in Nexora:** Desktop Shell & UI Environment
 - **Contribution:** Noctalia v5 powers the sleek capsule top bar, system control center, quick settings, workspace visualizer, and dynamic wallpaper color extraction.
 
 ### [Quickshell](https://github.com/outfoxxed/quickshell)
 - **Author / Maintainer:** outfoxxed and contributors
 - **License:** LGPL-3.0-only
-- **Role in Eva Linux:** Wayland QML Shell Toolkit
-- **Contribution:** Powers Noctalia's native Wayland QML interface and the Eva Linux interactive keybinding cheatsheet and editor overlay.
+- **Role in Nexora:** Wayland QML Shell Toolkit
+- **Contribution:** Powers Noctalia's native Wayland QML interface and the Nexora interactive keybinding cheatsheet and editor overlay.
 
 ---
 
@@ -31,19 +31,19 @@ Eva Linux is built upon the ingenuity, craft, and generosity of the open-source 
 ### [SilentSDDM](https://github.com/uiriansan/SilentSDDM)
 - **Author / Maintainer:** uiriansan and contributors
 - **License:** GPL-3.0-only
-- **Role in Eva Linux:** Display Manager Greeter Theme
-- **Contribution:** Provides the calm, minimalist login interface for Eva Linux. Used in its original upstream form with only background wallpaper synchronization.
+- **Role in Nexora:** Display Manager Greeter Theme
+- **Contribution:** Provides the calm, minimalist login interface for Nexora. Used in its original upstream form with only background wallpaper synchronization.
 
 ### [HyperFluent GRUB Theme](https://github.com/Coopydood/HyperFluent-GRUB-Theme)
 - **Author / Maintainer:** Coopydood and contributors
 - **License:** MIT
-- **Role in Eva Linux:** Bootloader Theme
-- **Contribution:** Provides the modern boot selection menu. Eva Linux synchronizes the desktop wallpaper to HyperFluent's `background.png` without regenerating `grub.cfg`.
+- **Role in Nexora:** Bootloader Theme
+- **Contribution:** Provides the modern boot selection menu. Nexora synchronizes the desktop wallpaper to HyperFluent's `background.png` without regenerating `grub.cfg`.
 
 ### [Plymouth](https://www.freedesktop.org/wiki/Software/Plymouth/)
 - **Author / Maintainers:** Ray Strode, Charlie Brej, and the freedesktop.org Plymouth team
 - **License:** GPL-2.0-or-later
-- **Role in Eva Linux:** Graphical Boot Splash
+- **Role in Nexora:** Graphical Boot Splash
 
 ---
 
@@ -52,12 +52,12 @@ Eva Linux is built upon the ingenuity, craft, and generosity of the open-source 
 ### [Kitty](https://github.com/kovidgoyal/kitty)
 - **Author / Maintainer:** Kovid Goyal and contributors
 - **License:** GPL-3.0-only
-- **Role in Eva Linux:** Default GPU-accelerated Terminal Emulator
+- **Role in Nexora:** Default GPU-accelerated Terminal Emulator
 
 ### [Neovim](https://github.com/neovim/neovim) & [LazyVim](https://github.com/LazyVim/LazyVim)
 - **Authors / Maintainers:** Neovim team and folke
 - **License:** Apache-2.0 / Vim License
-- **Role in Eva Linux:** Integrated Development Environment
+- **Role in Nexora:** Integrated Development Environment
 
 ### Modern Utilities
 - **[PipeWire & WirePlumber](https://gitlab.freedesktop.org/pipewire/pipewire):** Wim Taymans, Pauli Virtanen, George Kiagiadakis (MIT / LGPL-2.1)

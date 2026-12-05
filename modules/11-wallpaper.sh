@@ -46,15 +46,23 @@ run_wallpaper() {
     local default_wp="${HOME}/Pictures/Wallpapers/wallpaperflare.com_wallpaper(22).jpg"
 
     # 2. Install Synchronization Binary
-    step_info "Installing eva-wallpaper-sync to /usr/local/bin..."
-    sudo install -m 755 "${script_root}/bin/eva-wallpaper-sync" "/usr/local/bin/eva-wallpaper-sync"
+    step_info "Installing nexora-wallpaper-sync to /usr/local/bin..."
+    sudo install -m 755 "${script_root}/bin/nexora-wallpaper-sync" "/usr/local/bin/nexora-wallpaper-sync"
     sudo install -d -m 755 /usr/local/libexec
-    sudo install -o root -g root -m 755 "${script_root}/bin/eva-wallpaper-install" /usr/local/libexec/eva-wallpaper-install
-    sudo install -o root -g root -m 755 "${script_root}/bin/eva-greeter-select" /usr/local/libexec/eva-greeter-select
+    sudo install -o root -g root -m 755 "${script_root}/bin/nexora-wallpaper-install" /usr/local/libexec/nexora-wallpaper-install
+    sudo install -o root -g root -m 755 "${script_root}/bin/nexora-greeter-select" /usr/local/libexec/nexora-greeter-select
     sudo install -d -o root -g root -m 755 /usr/share/sddm/faces
 
     # Replace the legacy broad cp grant, including on upgrades.
-    sudo rm -f -- /etc/sudoers.d/eva-wallpaper-sync
+    # Legacy broad rule must only be removed when it is the exact Eva rule.
+    if sudo test -f /etc/sudoers.d/eva-wallpaper-sync; then
+        if sudo grep -Fqx 'ALL ALL=(root) NOPASSWD: /usr/bin/cp *' /etc/sudoers.d/eva-wallpaper-sync; then
+            sudo rm -- /etc/sudoers.d/eva-wallpaper-sync
+        else
+            step_error "Review and remove /etc/sudoers.d/eva-wallpaper-sync manually before continuing."
+            return 1
+        fi
+    fi
     local sync_user rule_file
     sync_user="$(id -un)"
     if [[ ! "${sync_user}" =~ ^[a-zA-Z_][a-zA-Z0-9_-]*\$?$ ]]; then
@@ -62,28 +70,37 @@ run_wallpaper() {
         return 1
     fi
     rule_file="$(mktemp)"
-    printf '%s ALL=(root) NOPASSWD: /usr/local/libexec/eva-wallpaper-install sddm, /usr/local/libexec/eva-wallpaper-install grub, /usr/local/libexec/eva-wallpaper-install avatar\n' \
+    printf '%s ALL=(root) NOPASSWD: /usr/local/libexec/nexora-wallpaper-install sddm, /usr/local/libexec/nexora-wallpaper-install grub, /usr/local/libexec/nexora-wallpaper-install avatar\n' \
         "${sync_user}" > "${rule_file}"
     if ! sudo visudo -cf "${rule_file}"; then
         rm -f -- "${rule_file}"
         step_error "Wallpaper permission rule failed validation."
         return 1
     fi
-    sudo install -o root -g root -m 440 "${rule_file}" "/etc/sudoers.d/eva-wallpaper-${sync_user}"
+    sudo install -o root -g root -m 440 "${rule_file}" "/etc/sudoers.d/nexora-wallpaper-${sync_user}"
     rm -f -- "${rule_file}"
 
+    # Remove only the exact per-user rule installed by the old Eva release.
+    local legacy_rule="/etc/sudoers.d/eva-wallpaper-${sync_user}" old_command
+    old_command="/usr/local/libexec/eva-wallpaper-install"
+    if sudo test -f "${legacy_rule}" &&
+       { sudo grep -Fqx "${sync_user} ALL=(root) NOPASSWD: ${old_command} sddm, ${old_command} grub" "${legacy_rule}" ||
+         sudo grep -Fqx "${sync_user} ALL=(root) NOPASSWD: ${old_command} sddm, ${old_command} grub, ${old_command} avatar" "${legacy_rule}"; }; then
+        sudo rm -- "${legacy_rule}"
+    fi
+
     # 4. Deploy Systemd User Service for Background Watcher
-    step_info "Setting up eva-wallpaper-sync background user service..."
+    step_info "Setting up nexora-wallpaper-sync background user service..."
     mkdir -p "${HOME}/.config/systemd/user"
-    cat << 'UNIT' > "${HOME}/.config/systemd/user/eva-wallpaper-sync.service"
+    cat << 'UNIT' > "${HOME}/.config/systemd/user/nexora-wallpaper-sync.service"
 [Unit]
-Description=Eva Linux Noctalia Wallpaper and Greeter Avatar Synchronizer
+Description=Nexora Noctalia Wallpaper and Greeter Avatar Synchronizer
 After=graphical-session.target
 PartOf=graphical-session.target
 
 [Service]
 Type=simple
-ExecStart=/usr/local/bin/eva-wallpaper-sync --watch
+ExecStart=/usr/local/bin/nexora-wallpaper-sync --watch
 Restart=on-failure
 RestartSec=5
 
@@ -91,9 +108,18 @@ RestartSec=5
 WantedBy=graphical-session.target
 UNIT
 
-    if systemctl --user daemon-reload && systemctl --user enable eva-wallpaper-sync.service; then
+    local legacy_service="${HOME}/.config/systemd/user/eva-wallpaper-sync.service"
+    if [[ -e "${legacy_service}" || -L "${legacy_service}" ]]; then
+        if [[ -f "${legacy_service}" && ! -L "${legacy_service}" ]] &&
+           grep -Fxq 'ExecStart=/usr/local/bin/eva-wallpaper-sync --watch' "${legacy_service}"; then
+            systemctl --user disable --now eva-wallpaper-sync.service || true
+        else
+            step_warn "Review the existing Eva wallpaper service manually; it was not changed."
+        fi
+    fi
+    if systemctl --user daemon-reload && systemctl --user enable nexora-wallpaper-sync.service; then
         if systemctl --user is-active --quiet graphical-session.target; then
-            systemctl --user restart eva-wallpaper-sync.service
+            systemctl --user restart nexora-wallpaper-sync.service
         fi
     else
         step_warn "Wallpaper watcher could not be enabled; retry in your graphical session."
@@ -101,7 +127,7 @@ UNIT
 
     # 5. Run Initial Synchronization
     step_info "Running initial wallpaper synchronization..."
-    if ! /usr/local/bin/eva-wallpaper-sync "${default_wp}"; then
+    if ! /usr/local/bin/nexora-wallpaper-sync "${default_wp}"; then
         step_warn "Initial wallpaper sync failed; check the permission rule and installed themes."
         return 1
     fi

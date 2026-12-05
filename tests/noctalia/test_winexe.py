@@ -59,13 +59,13 @@ class WinexeTests(unittest.TestCase):
             contents = entry.read_text()
             self.assertIn("Name=My App\n", contents)
             self.assertIn("--launch", contents)
-            self.assertIn("X-Eva-Winexe=true", contents)
+            self.assertIn("X-Nexora-Winexe=true", contents)
             self.assertNotIn(str(exe), contents)
-            config = json.loads(next((Path(tmp) / "eva-winexe").glob("*.json")).read_text())
+            config = json.loads(next((Path(tmp) / "nexora-winexe").glob("*.json")).read_text())
             self.assertEqual(config["exe"], str(exe))
             self.assertEqual(config["prefix"], str(prefix))
             self.assertEqual(config["wine"], str(wine))
-            self.assertTrue((Path(tmp) / "eva-winexe/backend.py").exists())
+            self.assertTrue((Path(tmp) / "nexora-winexe/backend.py").exists())
 
     def test_invalid_name_never_creates_entry(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"XDG_DATA_HOME": tmp}):
@@ -98,26 +98,42 @@ class WinexeTests(unittest.TestCase):
             identifier = found[0]["id"]
             backend.remove(identifier)
             self.assertFalse(entry.exists())
-            self.assertFalse((Path(tmp) / "eva-winexe" / f"{identifier}.json").exists())
+            self.assertFalse((Path(tmp) / "nexora-winexe" / f"{identifier}.json").exists())
             self.assertEqual(backend.managed_entries(), [])
             self.assertTrue(exe.exists())
             self.assertEqual((prefix / "save.dat").read_text(), "saved")
+
+    def test_legacy_eva_shortcut_is_removable_without_deleting_wine_data(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"XDG_DATA_HOME": tmp}):
+            root = Path(tmp)
+            identifier = "a" * 32
+            (root / "eva-winexe").mkdir()
+            (root / "applications").mkdir()
+            (root / "eva-winexe" / f"{identifier}.json").write_text("{}")
+            entry = root / "applications" / f"eva-winexe-{identifier}.desktop"
+            entry.write_text("[Desktop Entry]\nName=Old game\nX-Eva-Winexe=true\n")
+            saved_game = root / "game.exe"
+            saved_game.write_bytes(b"MZ")
+            self.assertEqual(backend.managed_entries(), [{"id": f"legacy:{identifier}", "name": "Old game"}])
+            backend.remove(f"legacy:{identifier}")
+            self.assertFalse(entry.exists())
+            self.assertTrue(saved_game.exists())
 
     def test_remove_rejects_unmanaged_entries_and_symlinks(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"XDG_DATA_HOME": tmp}):
             identifier = "a" * 32
             root = Path(tmp)
-            (root / "eva-winexe").mkdir()
-            (root / "eva-winexe" / f"{identifier}.json").write_text("{}")
+            (root / "nexora-winexe").mkdir()
+            (root / "nexora-winexe" / f"{identifier}.json").write_text("{}")
             (root / "applications").mkdir()
-            entry = root / "applications" / f"eva-winexe-{identifier}.desktop"
+            entry = root / "applications" / f"nexora-winexe-{identifier}.desktop"
             entry.write_text("[Desktop Entry]\nName=Other app\n")
             self.assertEqual(backend.managed_entries(), [])
             with self.assertRaises(ValueError):
                 backend.remove(identifier)
             self.assertTrue(entry.exists())
             entry.unlink()
-            entry.symlink_to(root / "eva-winexe" / f"{identifier}.json")
+            entry.symlink_to(root / "nexora-winexe" / f"{identifier}.json")
             with self.assertRaises(ValueError):
                 backend.remove(identifier)
             self.assertTrue(entry.is_symlink())

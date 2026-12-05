@@ -1,26 +1,26 @@
-# Eva Linux v2.1 Architecture
+# Nexora v2.1 Architecture
 
-Eva Linux is an automated desktop setup installer that transforms a minimal or existing Arch Linux installation into a fully-configured, high-performance Wayland environment.
+Nexora is an automated desktop setup installer that transforms a minimal or existing Arch Linux installation into a fully-configured, high-performance Wayland environment.
 
-Eva Linux is **NOT an ISO**. It is a script-based system orchestrator and configuration framework.
+Nexora is **NOT an ISO**. It is a script-based system orchestrator and configuration framework.
 
 ---
 
 ## 1. Directory Layout
 
 ```
-eva-linux/
+nexora-linux/
 ├── install.sh                  # Bootstrap curl script
 ├── setup.sh                    # Primary CLI entrypoint
 ├── bin/
-│   ├── eva-installer           # Core orchestration engine
-│   ├── eva-keybinds-manager    # Python Niri keybind parser & validator
-│   ├── eva-keybinds-start      # Quickshell daemon launcher
-│   ├── eva-keybinds-toggle     # Overlay toggle script
-│   ├── eva-wallpaper-sync      # Background wallpaper synchronizer
-│   ├── eva-wallpaper-install   # Restricted privileged image writer
-│   ├── eva-restore             # Configuration rollback tool
-│   └── eva-default-browser     # Browser launcher wrapper
+│   ├── nexora-installer           # Core orchestration engine
+│   ├── nexora-keybinds-manager    # Python Niri keybind parser & validator
+│   ├── nexora-keybinds-start      # Quickshell daemon launcher
+│   ├── nexora-keybinds-toggle     # Overlay toggle script
+│   ├── nexora-wallpaper-sync      # Background wallpaper synchronizer
+│   ├── nexora-wallpaper-install   # Restricted privileged image writer
+│   ├── nexora-restore             # Configuration rollback tool
+│   └── nexora-default-browser     # Browser launcher wrapper
 ├── modules/                    # Isolated, idempotent installation steps
 │   ├── lib.sh                  # Logging, styling, error traps, sudo keepalive
 │   ├── 00-detect.sh            # OS, CPU, GPU, DM, and bootloader detection
@@ -41,7 +41,7 @@ eva-linux/
 ├── configs/                    # Master configuration templates
 ├── themes/                     # Upstream SDDM and GRUB themes; no Eva Plymouth assets
 ├── assets/                     # Genuine screenshots & wallpapers
-├── index.html                  # Official Eva Linux v2 Website
+├── index.html                  # Official Nexora v2 Website
 └── README.md                   # Complete user documentation
 ```
 

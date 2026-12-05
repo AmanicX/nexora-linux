@@ -97,7 +97,7 @@
         {
           "id": "bind_34",
           "line_no": 34,
-          "raw_line": "    Mod+B repeat=false hotkey-overlay-title=\"Open default browser\" { spawn \"eva-default-browser\"; }\n",
+          "raw_line": "    Mod+B repeat=false hotkey-overlay-title=\"Open default browser\" { spawn \"nexora-default-browser\"; }\n",
           "key_spec": "Mod+B",
           "norm_spec": "Mod+B",
           "caps": [
@@ -106,16 +106,16 @@
           ],
           "display": "Super + B",
           "props": "repeat=false hotkey-overlay-title=\"Open default browser\"",
-          "action": "spawn \"eva-default-browser\"",
+          "action": "spawn \"nexora-default-browser\"",
           "action_name": "spawn",
           "args": [
-            "eva-default-browser"
+            "nexora-default-browser"
           ],
           "title": "Open default browser",
           "category": "Applications",
           "editable": true,
           "is_group": false,
-          "search": "super + b open default browser applications spawn \"eva-default-browser\""
+          "search": "super + b open default browser applications spawn \"nexora-default-browser\""
         },
         {
           "id": "bind_35",
@@ -2792,7 +2792,7 @@
         {
           "id": "bind_30",
           "line_no": 30,
-          "raw_line": "    Mod+Shift+Slash repeat=false hotkey-overlay-title=\"Show this keybind menu\" { spawn \"/usr/bin/astra-keybinds-toggle\"; }\n",
+          "raw_line": "    Mod+Shift+Slash repeat=false hotkey-overlay-title=\"Show this keybind menu\" { spawn \"nexora-keybinds-toggle\"; }\n",
           "key_spec": "Mod+Shift+Slash",
           "norm_spec": "Mod+Shift+Slash",
           "caps": [
@@ -2802,16 +2802,16 @@
           ],
           "display": "Super + Shift + /",
           "props": "repeat=false hotkey-overlay-title=\"Show this keybind menu\"",
-          "action": "spawn \"/usr/bin/astra-keybinds-toggle\"",
+          "action": "spawn \"nexora-keybinds-toggle\"",
           "action_name": "spawn",
           "args": [
-            "/usr/bin/astra-keybinds-toggle"
+            "nexora-keybinds-toggle"
           ],
           "title": "Show this keybind menu",
           "category": "System & Session",
           "editable": true,
           "is_group": false,
-          "search": "super + shift + / show this keybind menu system & session spawn \"/usr/bin/astra-keybinds-toggle\""
+          "search": "super + shift + / show this keybind menu system & session spawn \"nexora-keybinds-toggle\""
         },
         {
           "id": "bind_33",

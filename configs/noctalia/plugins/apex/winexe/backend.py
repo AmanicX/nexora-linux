@@ -18,45 +18,50 @@ def data_home():
     return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
 
 
-def app_home():
-    return data_home() / "eva-winexe"
+def app_home(legacy=False):
+    return data_home() / ("eva-winexe" if legacy else "nexora-winexe")
 
 
 def managed_entries(query=""):
     """Only list registrations made by this provider, never arbitrary shortcuts."""
     rows = []
-    for config in app_home().glob("*.json"):
-        identifier = config.stem
-        if not re.fullmatch(r"[a-f0-9]{32}", identifier) or config.is_symlink():
-            continue
-        entry = data_home() / "applications" / f"eva-winexe-{identifier}.desktop"
-        if not entry.is_file() or entry.is_symlink():
-            continue
-        try:
-            content = entry.read_text(encoding="utf-8")
-            if "X-Eva-Winexe=true" not in content.splitlines():
+    for legacy in (False, True):
+        prefix = "eva" if legacy else "nexora"
+        for config in app_home(legacy).glob("*.json"):
+            identifier = config.stem
+            if not re.fullmatch(r"[a-f0-9]{32}", identifier) or config.is_symlink():
                 continue
-            name = next((line[5:] for line in content.splitlines() if line.startswith("Name=")), "")
-            if name and query.casefold() in name.casefold():
-                rows.append({"id": identifier, "name": name})
-        except OSError:
-            continue
+            entry = data_home() / "applications" / f"{prefix}-winexe-{identifier}.desktop"
+            if not entry.is_file() or entry.is_symlink():
+                continue
+            try:
+                content = entry.read_text(encoding="utf-8")
+                if f"X-{prefix.title()}-Winexe=true" not in content.splitlines():
+                    continue
+                name = next((line[5:] for line in content.splitlines() if line.startswith("Name=")), "")
+                if name and query.casefold() in name.casefold():
+                    rows.append({"id": ("legacy:" if legacy else "") + identifier, "name": name})
+            except OSError:
+                continue
     return sorted(rows, key=lambda row: row["name"].casefold())
 
 
 def remove(identifier):
     """Remove only our launcher and metadata; retain the EXE and Wine saves."""
-    if not re.fullmatch(r"[a-f0-9]{32}", identifier):
+    legacy = identifier.startswith("legacy:")
+    raw_id = identifier.removeprefix("legacy:")
+    if not re.fullmatch(r"[a-f0-9]{32}", raw_id):
         raise ValueError("Invalid app ID")
-    config = app_home() / f"{identifier}.json"
-    entry = data_home() / "applications" / f"eva-winexe-{identifier}.desktop"
+    prefix = "eva" if legacy else "nexora"
+    config = app_home(legacy) / f"{raw_id}.json"
+    entry = data_home() / "applications" / f"{prefix}-winexe-{raw_id}.desktop"
     if config.is_symlink() or not config.is_file() or entry.is_symlink() or not entry.is_file():
         raise ValueError("Managed app is missing")
-    if "X-Eva-Winexe=true" not in entry.read_text(encoding="utf-8").splitlines():
+    if f"X-{prefix.title()}-Winexe=true" not in entry.read_text(encoding="utf-8").splitlines():
         raise ValueError("Refusing to remove an unmanaged launcher")
     entry.unlink()
     config.unlink()
-    icon = app_home() / f"{identifier}.png"
+    icon = app_home(legacy) / f"{raw_id}.png"
     if icon.is_file() and not icon.is_symlink():
         icon.unlink()
 
@@ -209,7 +214,7 @@ def save(exe, wine, prefix, name, custom_icon=""):
     else:
         icon_bytes = extract_icon(exe)
     config = root / f"{identifier}.json"
-    entry = apps / f"eva-winexe-{identifier}.desktop"
+    entry = apps / f"nexora-winexe-{identifier}.desktop"
     helper = root / "backend.py"
     try:
         if icon_bytes:
@@ -229,7 +234,7 @@ def save(exe, wine, prefix, name, custom_icon=""):
             f"Name={name.strip()}\n"
             f"Exec={desktop_quote(sys.executable)} {desktop_quote(helper)} --launch {identifier}\n"
             f"Icon={icon}\nTerminal=false\nCategories=Utility;\n"
-            "X-Eva-Winexe=true\n",
+            "X-Nexora-Winexe=true\n",
             encoding="utf-8",
         )
     except Exception:

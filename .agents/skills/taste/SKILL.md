@@ -6,14 +6,14 @@ description: Frontend and Terminal Design Taste. Enforces curated art direction,
 # Design Taste & Art Direction
 
 1. **Aesthetic Tone & Palette**:
-   - AstraOS Astral Meridian palette:
-     - Void Background: `#05070d`
-     - Surface / Card: `#0b1220`
-     - Borders: `#1e3a5f`
-     - Primary Accent: Cyan `#5ee6f2`
-     - Secondary Accent: Solar Gold `#d6b36a` / `#e6a45a`
-     - Text Starlight: `#e8edf7`
-     - Text Muted: `#8e9ea9` / `#64748b`
+   - Nexora desktop palette:
+     - Void Background: `#07090e`
+     - Surface / Card: `#121826`
+     - Borders: muted white at low opacity
+     - Primary Accent: Crimson `#e11d48`
+     - Secondary Accent: Rose `#fda4af`
+     - Text: `#ffffff`
+     - Text Muted: `#8e9ea9`
 
 2. **Terminal Micro-Craft**:
    - Clean, purposeful ASCII/Unicode framing (`round` borders, `▌` left indicators, `✦` brand star).

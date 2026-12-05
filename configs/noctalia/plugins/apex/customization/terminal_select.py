@@ -58,7 +58,7 @@ def main():
     if len(sys.argv) != 2:
         raise SystemExit("Usage: terminal_select.py <theme>")
     terminal_theme.theme(sys.argv[1])
-    app = Gtk.Application(application_id="dev.evalinux.terminal.selection")
+    app = Gtk.Application(application_id="dev.nexora.terminal.selection")
     app.connect("activate", lambda application: open_window(application, sys.argv[1]))
     app.run([])
 

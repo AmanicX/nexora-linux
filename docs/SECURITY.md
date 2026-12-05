@@ -14,10 +14,11 @@ systemctl --user disable --now eva-wallpaper-sync.service
 sudo rm -f -- /etc/sudoers.d/eva-wallpaper-sync
 ```
 
-Review the updated installer, preserve your configuration, and rerun setup
-from v2.1 to install the new helper and permission rule. Setup may overwrite
-desktop configuration; keep its backup enabled. The updated wallpaper module
-also removes the legacy rule before installing its replacement.
+Review the Nexora installer, preserve your configuration, and rerun setup
+to install the Nexora helper, preset, service and permission rule. Setup may
+overwrite desktop configuration; keep its backup enabled. The wallpaper
+module removes only the old rule it can positively identify; manually
+inspect and remove any remaining wildcard `cp` sudoers grant.
 
 If an untrusted user had access while the old rule was installed, removing
 it does not undo possible compromise. Review system integrity and exposed
@@ -25,9 +26,9 @@ credentials before relying on the machine.
 
 ## New boundary
 
-- `/usr/local/libexec/eva-wallpaper-install` is root-owned and runs Python in
-  isolated mode. Its only arguments are the literal words `sddm` or `grub`.
-- The installing user's sudoers entry permits only these two commands.
+- `/usr/local/libexec/nexora-wallpaper-install` is root-owned and runs Python in
+  isolated mode. Its only arguments are the literal words `sddm`, `grub` or `avatar`.
+- The installing user's sudoers entry permits only these three commands.
   There is no arbitrary source path, destination path, option list, or config
   file supplied to the privileged helper.
 - The user process decodes, scales, and encodes the image. The helper reads
@@ -35,7 +36,7 @@ credentials before relying on the machine.
   invoking a privileged image decoder.
 - The helper walks root-owned, non-user-writable directories using
   `O_NOFOLLOW`, refuses non-regular destination entries, and atomically
-  replaces only the two fixed background filenames.
+  replaces only the fixed background and account-avatar filenames.
 - Wallpaper changes never run `grub-mkconfig`.
 
 This is a restricted image-write capability, not a claim that the desktop

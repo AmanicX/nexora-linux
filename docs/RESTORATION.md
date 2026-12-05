@@ -1,6 +1,6 @@
 # Backup and Restoration Guide
 
-Eva Linux offers timestamped backups of the desktop configuration directories
+Nexora offers timestamped backups of the desktop configuration directories
 listed in `modules/01-backup.sh`. Backups are enabled by default but can be
 declined or disabled with `--skip-backup`.
 
@@ -10,8 +10,10 @@ declined or disabled with `--skip-backup`.
 
 Backups are stored in:
 ```
-~/eva_backups/backup_YYYYMMDD_HHMMSS_XXXXXX/
+~/nexora_backups/backup_YYYYMMDD_HHMMSS_XXXXXX/
 ```
+The interactive menu also lists existing `~/eva_backups` from earlier installs;
+it does not move or rewrite those snapshots.
 
 Each backup directory contains:
 - `config/`: Copies of `~/.config/` items (Niri, Noctalia, Kitty, Oh My Posh, Neovim, GTK, Quickshell, etc.)
@@ -26,7 +28,7 @@ Each backup directory contains:
 To restore previous configurations at any time, run:
 
 ```bash
-eva-restore
+nexora-restore
 ```
 
 The interactive menu will display all available backups. Select your desired backup number and confirm to restore.
@@ -41,7 +43,7 @@ configuration. A copy failure leaves the current configurations unchanged.
 If a replacement fails, the utility attempts to roll back components already
 switched. Concurrent restorations are refused.
 
-Previous configurations are retained in private `.eva-restore.XXXXXXXX`
+Previous configurations are retained in private `.nexora-restore.XXXXXXXX`
 directories beside their destinations, under `~/.config/` or
 `~/.local/state/`. The utility prints these paths. Each `previous` entry is
 the configuration from before restoration; `failed-new`, when present, is a
@@ -54,6 +56,6 @@ can interrupt the multi-directory switch. The original backup and retained
 previous entries provide manual recovery paths. If automatic rollback fails,
 the utility reports the relevant paths and exits unsuccessfully.
 
-`system/` files are reference copies only. `eva-restore` does not automatically
+`system/` files are reference copies only. `nexora-restore` does not automatically
 restore GRUB, SDDM drop-ins, sudoers, installed packages, or service enablement.
 It is not a full-system rollback. Review system changes separately.

@@ -6,7 +6,7 @@
 set -Eeuo pipefail
 
 run_verify() {
-    printf "\n${C_CRIMSON}${C_BOLD}✦ Eva Linux v2.4 — Installation Verification${C_RESET}\n"
+    printf "\n${C_CRIMSON}${C_BOLD}✦ Nexora — Installation Verification${C_RESET}\n"
     printf "${C_MUTED}%s${C_RESET}\n\n" "═════════════════════════════════════════════════════════════════"
 
     local passed=0 failed=0
@@ -36,15 +36,15 @@ run_verify() {
     fi
     check_item "Keybinds Cheatsheet Overlay" test -f "${HOME}/.config/quickshell/keybinds/shell.qml"
     check_item "Keybinds Database" test -f "${HOME}/.config/quickshell/keybinds/keybinds.json"
-    check_item "Keybinds Manager CLI" command -v eva-keybinds-manager
-    check_item "Restoration CLI" command -v eva-restore
-    check_item "Default Browser CLI" command -v eva-default-browser
-    check_item "Wallpaper Synchronizer CLI" command -v eva-wallpaper-sync
-    check_item "Wallpaper Installation Helper" test -x /usr/local/libexec/eva-wallpaper-install
+    check_item "Keybinds Manager CLI" command -v nexora-keybinds-manager
+    check_item "Restoration CLI" command -v nexora-restore
+    check_item "Default Browser CLI" command -v nexora-default-browser
+    check_item "Wallpaper Synchronizer CLI" command -v nexora-wallpaper-sync
+    check_item "Wallpaper Installation Helper" test -x /usr/local/libexec/nexora-wallpaper-install
     check_item "Default Desktop Wallpaper" test -f "${HOME}/Pictures/Wallpapers/wallpaperflare.com_wallpaper(22).jpg"
     check_item "PipeWire Audio Stack" command -v pipewire
     if [[ "${SDDM_CONFIGURED:-0}" == "1" ]]; then
-        check_item "SilentSDDM Greeter Preset" test -f /usr/share/sddm/themes/silent/configs/eva.conf
+        check_item "SilentSDDM Greeter Preset" test -f /usr/share/sddm/themes/silent/configs/nexora.conf
     fi
     if [[ "${GRUB_CONFIGURED:-0}" == "1" ]]; then
         check_item "HyperFluent GRUB Theme" test -f /boot/grub/themes/hyperfluent/theme.txt
@@ -63,5 +63,5 @@ run_verify() {
     printf "  2. Press ${C_BOLD}Super + Shift + /${C_RESET} at any time to open the interactive Keybind Cheatsheet.\n"
     printf "  3. Press ${C_BOLD}Super + Alt + Space${C_RESET} to open Noctalia's wallpaper picker (auto-syncs to SDDM & GRUB).\n"
     printf "  4. Press ${C_BOLD}Super + Enter${C_RESET} to open Kitty terminal.\n"
-    printf "  5. In case you need to restore previous configs: run ${C_BOLD}eva-restore${C_RESET}.\n\n"
+    printf "  5. In case you need to restore previous configs: run ${C_BOLD}nexora-restore${C_RESET}.\n\n"
 }

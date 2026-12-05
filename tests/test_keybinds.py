@@ -21,7 +21,7 @@ class KeybindTests(unittest.TestCase):
         self.path = Path(self.directory.name)
         for source in (ROOT / "configs/niri").glob("*.kdl"):
             shutil.copy2(source, self.path / source.name)
-        self.api = runpy.run_path(str(ROOT / "bin/eva-keybinds-manager"))
+        self.api = runpy.run_path(str(ROOT / "bin/nexora-keybinds-manager"))
         self.globals = self.api["apply_edit"].__globals__
         self.globals.update(
             CONFIG=str(self.path / "keybinds.kdl"),
@@ -108,7 +108,7 @@ class KeybindTests(unittest.TestCase):
 
     def test_concurrent_keybind_edit_is_refused(self):
         original = Path(self.globals["CONFIG"]).read_bytes()
-        with (self.path / ".eva-keybinds.lock").open("w") as lock:
+        with (self.path / ".nexora-keybinds.lock").open("w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             with patch("subprocess.run", side_effect=self.safe_run):
                 ok, message = self.api["apply_edit"](self.terminal["line_no"], "Mod+Alt+T")
@@ -123,7 +123,7 @@ class KeybindTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("timed out", message)
         self.assertEqual(Path(self.globals["CONFIG"]).read_bytes(), original)
-        self.assertEqual(list(self.path.glob(".eva-*.kdl")), [])
+        self.assertEqual(list(self.path.glob(".nexora-*.kdl")), [])
 
     def test_second_staging_file_failure_cleans_the_first_file(self):
         original = Path(self.globals["CONFIG"]).read_bytes()
@@ -141,7 +141,7 @@ class KeybindTests(unittest.TestCase):
             ok, message = self.api["apply_edit"](self.terminal["line_no"], "Mod+Alt+T")
         self.assertFalse(ok, message)
         self.assertEqual(Path(self.globals["CONFIG"]).read_bytes(), original)
-        self.assertEqual(list(self.path.glob(".eva-*.kdl")), [])
+        self.assertEqual(list(self.path.glob(".nexora-*.kdl")), [])
 
     def test_reload_timeout_reports_the_validated_edit_as_saved(self):
         def run(command, **kwargs):
@@ -284,7 +284,7 @@ class KeybindTests(unittest.TestCase):
         companion = tomllib.loads((ROOT / "configs/noctalia/noctalia-integration.toml").read_text())
         self.assertEqual(settings["theme"]["source"], companion["theme"]["source"])
         self.assertEqual(settings["theme"]["wallpaper_scheme"], companion["theme"]["wallpaper_scheme"])
-        manager = (ROOT / "bin/eva-keybinds-manager").read_text()
+        manager = (ROOT / "bin/nexora-keybinds-manager").read_text()
         self.assertNotIn("/run/media/apex", manager)
 
     def test_noctalia_deployment_expands_the_installing_users_home(self):

@@ -1,11 +1,15 @@
--- AstraOS Neovim bootstrap.
+-- Nexora Neovim bootstrap.
 --
--- The ISO and the installed system ship a pinned, read-only plugin tree at
--- /usr/share/astra/nvim/lazy. LazyVim writes lockfiles, compiled parsers and
+-- If an installed system ships a read-only plugin tree, copy it before
+-- LazyVim writes lockfiles, compiled parsers and
 -- state into the plugin root, so the tree is copied into the user's writable
 -- data directory on first launch. No network clone is attempted at startup.
-local system_root = "/usr/share/astra/nvim/lazy"
-local lazy_root = vim.env.ASTRA_NVIM_LAZY or (vim.fn.stdpath("data") .. "/lazy")
+local system_root = "/usr/share/nexora/nvim/lazy"
+local legacy_root = "/usr/share/astra/nvim/lazy"
+if not (vim.uv or vim.loop).fs_stat(system_root .. "/lazy.nvim") then
+	system_root = legacy_root
+end
+local lazy_root = vim.env.NEXORA_NVIM_LAZY or vim.env.ASTRA_NVIM_LAZY or (vim.fn.stdpath("data") .. "/lazy")
 local lazypath = lazy_root .. "/lazy.nvim"
 
 local function exists(path)
@@ -17,7 +21,7 @@ if not exists(lazypath) and lazy_root ~= system_root and exists(system_root .. "
 	local result = vim.fn.system({ "cp", "-a", system_root .. "/.", lazy_root .. "/" })
 	if vim.v.shell_error ~= 0 then
 		vim.api.nvim_echo({
-			{ "AstraOS: could not seed the Neovim plugin tree.\n", "ErrorMsg" },
+			{ "Nexora: could not seed the Neovim plugin tree.\n", "ErrorMsg" },
 			{ result, "WarningMsg" },
 		}, true, {})
 	end
@@ -28,7 +32,7 @@ if not exists(lazypath) then
 	local out = vim.fn.system({ "git", "clone", "--filter=blob:none", "--branch=stable", lazyrepo, lazypath })
 	if vim.v.shell_error ~= 0 then
 		vim.api.nvim_echo({
-			{ "AstraOS: Failed to clone lazy.nvim:\n", "ErrorMsg" },
+			{ "Nexora: Failed to clone lazy.nvim:\n", "ErrorMsg" },
 			{ out, "WarningMsg" },
 			{ "\nPress any key to exit...", "WarningMsg" },
 		}, true, {})

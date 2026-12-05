@@ -114,7 +114,7 @@ class SearchTests(unittest.TestCase):
                 self.assertEqual(len(apps), 1)
                 self.assertEqual(apps[0]["name"], "Example")
                 entry = pathlib.Path(directory) / apps[0]["subtitle"]
-                self.assertIn('eva-webapp-browser "https://example.com/a?x=1%%20b"', entry.read_text())
+                self.assertIn('nexora-webapp-browser "https://example.com/a?x=1%%20b"', entry.read_text())
                 backend.apply("remove", "web", "Example", entry.name)
                 self.assertFalse(entry.exists())
 
@@ -144,7 +144,7 @@ class SearchTests(unittest.TestCase):
             with patch.object(backend, "webapp_dir", return_value=root):
                 backend.migrate_webapps()
                 backend.migrate_webapps()
-            self.assertIn('eva-webapp-browser "https://example.com/a%%20b"', owned.read_text())
+            self.assertIn('nexora-webapp-browser "https://example.com/a%%20b"', owned.read_text())
             self.assertEqual(owned.with_suffix(".desktop.browser-backup").read_text(), original)
             self.assertEqual(foreign.read_text(), original.replace("X-Apex-Managed=true", "X-Apex-Managed=false"))
 
@@ -159,7 +159,23 @@ class SearchTests(unittest.TestCase):
             )
             with patch.object(backend, "webapp_dir", return_value=root):
                 backend.migrate_webapps()
-            self.assertIn('eva-webapp-browser "https://example.com"', entry.read_text())
+            self.assertIn('nexora-webapp-browser "https://example.com"', entry.read_text())
+
+    def test_migrate_eva_browser_shortcut_once(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            entry = root / "apex-webapp-0123456789abcdef.desktop"
+            original = (
+                "[Desktop Entry]\nName=Example\n"
+                'Exec=/home/apex/.local/bin/eva-webapp-browser "https://example.com"\n'
+                "X-Apex-Managed=true\n"
+            )
+            entry.write_text(original)
+            with patch.object(backend, "webapp_dir", return_value=root):
+                backend.migrate_webapps()
+                backend.migrate_webapps()
+            self.assertIn('nexora-webapp-browser "https://example.com"', entry.read_text())
+            self.assertEqual(entry.with_suffix(".desktop.browser-backup").read_text(), original)
 
     def test_webapp_writes_and_removes_site_icon(self):
         image = BytesIO()

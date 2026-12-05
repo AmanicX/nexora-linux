@@ -11,7 +11,7 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import GLib, Gtk
 
-spec = importlib.util.spec_from_file_location("eva_greeter", Path(__file__).with_name("backend.py"))
+spec = importlib.util.spec_from_file_location("nexora_greeter", Path(__file__).with_name("backend.py"))
 backend = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(backend)
 
@@ -82,7 +82,7 @@ class Selection:
 def main():
     if len(sys.argv) != 2 or sys.argv[1] not in backend.presets():
         raise SystemExit("Usage: select_window.py <preset>")
-    app = Gtk.Application(application_id="dev.evalinux.greeter.selection")
+    app = Gtk.Application(application_id="dev.nexora.greeter.selection")
     app.connect("activate", lambda application: Selection(application, sys.argv[1]))
     app.run([])
 

@@ -38,7 +38,7 @@ placed in the ISO. An unclear license is a release blocker, not a warning.
 |---|---|---|---|---|
 | `1_shell.omp.json` | Upstream Oh My Posh theme | MIT | Yes | Byte-identical to upstream; verified by SHA-256 |
 | Oh My Posh binary | AUR `oh-my-posh-bin` 31.8.0 / upstream | MIT | Yes | Pinned package; no update notice |
-| Noctalia integration TOML | Owner-authored, based on Noctalia docs | MIT | Yes | Shipped in astra-desktop-config |
+| Noctalia integration TOML | Owner-authored, based on Noctalia docs | MIT | Yes | Historically shipped in astra-desktop-config |
 | niri config and keybinds | Owner-authored/modified | MIT | Yes | Shipped in astra-desktop-config |
 | kitty config/theme | Owner-authored/modified plus Noctalia-generated palette | MIT | Yes | Shipped in astra-desktop-config |
 | keybind overlay (`gen-keybinds.py`, `shell.qml`, `keybinds-toggle`) | Owner-authored | MIT | Yes | Shipped in astra-keybinds |
@@ -46,14 +46,14 @@ placed in the ISO. An unclear license is a release blocker, not a warning.
 | Neovim plugins | 33 plugins pinned by `lazy-lock.json` | MIT / Apache-2.0 / GPL-3.0; generated in `manifests/nvim-plugins.tsv` | Yes, with source URLs and license files recorded | Includes GPL-3.0 `bufferline.nvim` and `nvim-lint`; unmodified upstream plugins |
 | Noctalia SDDM theme | GitHub `ClementFombonne/sddm-noctalia-theme`, commit `92bf8e6` | GPLv3 code; Tabler icons MIT | Superseded | Superseded by SilentSDDM (D-034); not shipped |
 | SDDM astronaut theme | GitHub `keyitdev/sddm-astronaut-theme`, commit `abb3163c` | GPL-3.0-or-later code | Superseded | Superseded by SilentSDDM (D-034); not shipped |
-| SilentSDDM | GitHub `uiriansan/SilentSDDM`, commit `d477613b07ca13729af20cb4699b308ac7348d2f` | GPL-3.0 | Yes, with license and notices | Installed under `/usr/share/sddm/themes/silent/`; upstream demo media removed; configured via AstraOS presets and `/etc/sddm.conf.d/astra.conf` |
-| Original Wallpapers | Original AstraOS orbital artwork and generated variants (`astraos-default.png`, `astraos-aurora.png`, `astraos-ember.png`, `astraos-lunar.png`) | MIT / Project License | Yes | 4K assets generated from SVG sources under `packages/astra-branding/` |
+| SilentSDDM | GitHub `uiriansan/SilentSDDM`, commit `d477613b07ca13729af20cb4699b308ac7348d2f` | GPL-3.0 | Yes, with license and notices | Installed under `/usr/share/sddm/themes/silent/`; upstream demo media removed; configured with `/etc/sddm.conf.d/nexora.conf` |
+| Original Wallpapers | Original artwork first created under the AstraOS name, now `nexora-default.png`, `nexora-aurora.png`, `nexora-ember.png`, `nexora-lunar.png` | MIT / Project License | Yes | Artwork provenance retained from earlier `packages/astra-branding/` work |
 | archinstall | Arch Linux upstream package `archinstall` 4.5-1 | GPL-3.0-only | Yes | Upstream installation engine and disk partition models |
 | python-textual | Textualize upstream package `python-textual` 8.2.8-2 | MIT | Yes | Terminal UI framework for the AstraOS installer |
 | astra-installer | AstraOS terminal installer package | GPL-3.0-only | Yes | Uses and derives from archinstall; licensed under GPL-3.0. Rest of AstraOS remains MIT. |
-| NASA Earthrise | NASA Apollo 8, image `as08-14-2383` (`astraos-earthrise.jpg`) | Public Domain (NASA) | Yes | Retrieved 2026-10; NASA public domain imagery policy |
-| NASA Carina Nebula | NASA/ESA/CSA James Webb Space Telescope (`astraos-carina.png`) | Public Domain / CC-BY-4.0 | Yes | Retrieved 2026-10; STScI/NASA/ESA/CSA |
-| NASA Hubble Deep Field | NASA/ESA Hubble Space Telescope, `PIA12110` (`astraos-deepfield.jpg`) | Public Domain (NASA/ESA) | Yes | Retrieved 2026-10; NASA JPL/STScI public domain |
+| NASA Earthrise | NASA Apollo 8, image `as08-14-2383` (`nexora-earthrise.jpg`) | Public Domain (NASA) | Yes | Retrieved 2026-10; NASA public domain imagery policy |
+| NASA Carina Nebula | NASA/ESA/CSA James Webb Space Telescope (`nexora-carina.png`) | Public Domain / CC-BY-4.0 | Yes | Retrieved 2026-10; STScI/NASA/ESA/CSA |
+| NASA Hubble Deep Field | NASA/ESA Hubble Space Telescope, `PIA12110` (`nexora-deepfield.jpg`) | Public Domain (NASA/ESA) | Yes | Retrieved 2026-10; NASA JPL/STScI public domain |
 | Steam | `steam` 1.0.0.87-3, Arch multilib | LicenseRef-steam-subscriber-agreement | Yes, under Valve's terms | Owner-approved; target-only; multilib closure required |
 
 ## Explicitly not shipped

@@ -1,4 +1,4 @@
-<h1 align="center">✦ Eva Linux v2.6.3</h1>
+<h1 align="center">✦ Nexora v3</h1>
 
 <p align="center">
   <strong>A script-based desktop setup installer transforming Arch Linux into an elegant, high-performance Wayland environment.</strong>
@@ -9,18 +9,25 @@
   <a href="https://archlinux.org"><img src="https://img.shields.io/badge/Platform-Arch%20Linux%20%7C%20x86__64-brightgreen.svg" alt="Platform"></a>
   <a href="https://github.com/YaLixDee/niri"><img src="https://img.shields.io/badge/Compositor-Niri%2026.04-orange.svg" alt="Compositor"></a>
   <a href="https://github.com/noctalia-dev/noctalia"><img src="https://img.shields.io/badge/Shell-Noctalia%205-purple.svg" alt="Desktop Shell"></a>
-  <a href="https://amanicx.github.io/eva-linux/"><img src="https://img.shields.io/badge/Website-amanicx.github.io%2Feva--linux-crimson.svg" alt="Official Website"></a>
+  <a href="https://amanicx.github.io/nexora-linux/"><img src="https://img.shields.io/badge/Website-amanicx.github.io%2Fnexora--linux-crimson.svg" alt="Official Website"></a>
 </p>
 
 <p align="center">
-  <img src="assets/screenshots/desktop-v2-stable.png" alt="Eva Linux v2 Stable Desktop" width="95%" style="border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.5);" />
+  <img src="assets/screenshots/desktop-v2-stable.png" alt="Nexora desktop running Niri and Noctalia" width="95%" style="border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.5);" />
 </p>
 
 ---
 
 ## ✦ Overview
 
-**Eva Linux is NOT an ISO.** It is a modular, script-based desktop setup installer.
+**Nexora is NOT an ISO.** It is a modular, script-based desktop setup installer.
+
+**v3 is the Nexora rebrand:** The installer, command-line tools, service,
+wallpaper and greeter assets, documentation and website now use Nexora names.
+Previous Eva backups remain accessible through `nexora-restore`; managed web
+shortcuts migrate, and managed Windows shortcuts remain removable. Eva AI
+Studio is a separate optional application and keeps its own name. See
+[Upgrading from Eva Linux](#upgrading-from-eva-linux) before rerunning setup.
 
 **v2.6.3:** Your Noctalia profile picture now syncs to the SilentSDDM
 greeter automatically. Existing installs need the restricted helper upgrade
@@ -59,8 +66,8 @@ Luciole additions remain included. See [CHANGELOG.md](CHANGELOG.md) for details.
    rollback. Back up personal dotfiles and wallpapers separately.
 2. If upgrading from v2.0, follow [the wallpaper security upgrade](docs/SECURITY.md)
    to remove the old passwordless `cp` rule before using wallpaper sync.
-3. Re-run the v2.5 installer using the one-command option below, or check out
-   `v2.5` and run `./setup.sh`. A Git update alone does not replace installed
+3. Re-run the current installer using the one-command option below, or check out
+   the latest source and run `./setup.sh`. A Git update alone does not replace installed
    binaries, sudoers rules, services, or desktop configuration.
 4. Keep the backup prompt enabled. Setup replaces shipped desktop configs,
    including Niri keybinds and Kitty settings. It preserves an existing
@@ -70,8 +77,8 @@ Luciole additions remain included. See [CHANGELOG.md](CHANGELOG.md) for details.
     wallpaper picker, and the installer verification summary. On a fresh Arch
     install, test boot and login before relying on the machine.
 
-If you only want the launcher features on an existing Eva desktop, run
-`./bin/eva-noctalia-package-manager-install` and restart Noctalia. The script
+If you only want the launcher features on an existing Nexora desktop, run
+`./bin/nexora-noctalia-package-manager-install` and restart Noctalia. The script
 preserves an unrelated existing Noctalia plugin registry and asks you to merge
 it manually. Web apps use the default browser; official operations use the
 Noctalia polkit agent, while AUR installation requires `paru` or `yay`.
@@ -82,25 +89,18 @@ screen; non-animated previews use your current Noctalia wallpaper.
 and color presets sync your desktop wallpaper to SDDM and GRUB. Rei, Ken, and
 Silvia retain their greeter videos while their still frames go to desktop and
 GRUB. Eligible color presets offer an *optional* match to the closest installed
-Noctalia community palette. On existing installations, install the root-owned
-selector and updated wallpaper watcher before using **Apply**:
-
-```bash
-sudo install -o root -g root -m 755 bin/eva-greeter-select /usr/local/libexec/eva-greeter-select
-sudo install -m 755 bin/eva-wallpaper-sync /usr/local/bin/eva-wallpaper-sync
-systemctl --user restart eva-wallpaper-sync.service
-```
-
-These commands install code only; they do not select a preset. New full Eva
-installations include the selector via the wallpaper module.
+Noctalia community palette. Existing Eva installations should rerun
+`./setup.sh` after reviewing backups, so the root-owned selector, new preset,
+restricted helper and watcher service are installed together before using
+**Apply**. This does not select a preset automatically.
 
 Luciole currently comes from the `luciole-git` AUR package when no official
 `luciole` package exists. It is a developing upstream project; review the AUR
 build script before installing it.
 
-> **Official Website:** For interactive screenshots, system documentation, and architecture overviews, visit [amanicx.github.io/eva-linux](https://amanicx.github.io/eva-linux/).
+> **Official Website:** For interactive screenshots, system documentation, and architecture overviews, visit [amanicx.github.io/nexora-linux](https://amanicx.github.io/nexora-linux/).
 
-Eva Linux transforms any compatible, minimal or existing **Arch Linux** installation into a cohesive, developer-grade desktop featuring:
+Nexora transforms any compatible, minimal or existing **Arch Linux** installation into a cohesive, developer-grade desktop featuring:
 - **Niri Compositor:** An infinite, scrollable-tiling Wayland window manager built with smooth physics and zero screen tearing.
 - **Noctalia 5 Shell:** A modern QML desktop shell providing an interactive capsule top bar, system control center, and dynamic theming.
 - **Interactive Keybind Overlay:** A native Wayland cheatsheet and live shortcut editor (`Super + Shift + /`) with real-time conflict detection and sandbox validation.
@@ -109,20 +109,23 @@ Eva Linux transforms any compatible, minimal or existing **Arch Linux** installa
 - **Wallpapers & Theme:** Selects the Oasis Abyss community palette and current wallpaper by default. The one-command bootstrap fetches only that wallpaper; optionally fetch and install all 374 bundled wallpapers (roughly 827 MB). A standard full Git clone downloads all wallpapers regardless of installer choice.
 - **Greeter Presets:** Preview or select any of 16 [SilentSDDM](https://github.com/uiriansan/SilentSDDM) presets; [HyperFluent](https://github.com/Coopydood/HyperFluent-GRUB-Theme) GRUB and the desktop follow the selected preset's wallpaper rules.
 - **Automated Wallpaper Synchronization:** For non-animated presets, changing your desktop wallpaper in Noctalia updates SDDM and GRUB without running `grub-mkconfig`. Rei, Ken, and Silvia keep their greeter videos and use their bundled still frames on desktop and GRUB.
-- **Greeter profile picture:** The Noctalia wallpaper watcher also copies your chosen `[shell] avatar_path` into SilentSDDM's account avatar when it changes. The image is cropped to a square 256px PNG; no private home-directory access is granted to SDDM. Fresh installations set this up automatically. Existing installations must update `/usr/local/bin/eva-wallpaper-sync`, `/usr/local/libexec/eva-wallpaper-install`, and their restricted `/etc/sudoers.d/eva-wallpaper-<username>` rule (the `avatar` helper argument), then restart `eva-wallpaper-sync.service`; a changed avatar appears on the next greeter session.
+- **Greeter profile picture:** The Noctalia wallpaper watcher copies your chosen `[shell] avatar_path` into SilentSDDM's account avatar when it changes. The image is cropped to a square 256px PNG; no private home-directory access is granted to SDDM. For an existing Eva installation, review your backups and rerun `./setup.sh` from the renamed repository to install the Nexora helper, restricted sudoers rule, preset and service together. A changed avatar appears on the next greeter session.
 
-  To enable this on an existing Eva desktop, run from the repository root:
+### Upgrading from Eva Linux
 
-  ```bash
-  sudo install -m 755 bin/eva-wallpaper-sync /usr/local/bin/eva-wallpaper-sync
-  sudo install -o root -g root -m 755 bin/eva-wallpaper-install /usr/local/libexec/eva-wallpaper-install
-  sudo install -d -o root -g root -m 755 /usr/share/sddm/faces
-  rule="$(mktemp)"
-  printf '%s ALL=(root) NOPASSWD: /usr/local/libexec/eva-wallpaper-install sddm, /usr/local/libexec/eva-wallpaper-install grub, /usr/local/libexec/eva-wallpaper-install avatar\n' "$(id -un)" > "$rule"
-  sudo visudo -cf "$rule" && sudo install -o root -g root -m 440 "$rule" "/etc/sudoers.d/eva-wallpaper-$(id -un)"
-  rm -f -- "$rule"
-  systemctl --user restart eva-wallpaper-sync.service
-  ```
+The product name, installer commands, SDDM preset and wallpaper service are now
+Nexora. If upgrading an existing Git checkout, update its remote to the
+renamed repository:
+
+```bash
+git remote set-url origin git@github.com:AmanicX/nexora-linux.git
+```
+
+Save your personal files before running `./setup.sh`: it replaces the shipped
+desktop configs. Existing `~/eva_backups` remain available through
+`nexora-restore`; new snapshots go to `~/nexora_backups`. The wallpaper
+module disables the old Eva watcher and removes only known old sudoers rules.
+The optional Eva AI Studio app is unchanged.
 
 ---
 
@@ -135,17 +138,17 @@ Eva Linux transforms any compatible, minimal or existing **Arch Linux** installa
 
 ### 2. Noctalia 5 Desktop Shell
 - **Capsule Top Bar:** Clean top bar displaying launcher, wallpaper selector, active window title, clock, media widgets, and hardware stats.
-- **Window decorations:** Niri requests no extra client-side titlebars when apps support it. Spotify's CEF titlebar needs a separate, optional shim (`configs/spotify/frameless.c` and `bin/eva-spotify-frameless`), built against matching CEF headers. The launcher checks the CEF build ID before loading it and falls back to unmodified Spotify after an update; remove `~/.local/share/applications/spotify.desktop` to disable the override.
+- **Window decorations:** Niri requests no extra client-side titlebars when apps support it. Spotify's CEF titlebar needs a separate, optional shim (`configs/spotify/frameless.c` and `bin/nexora-spotify-frameless`), built against matching CEF headers. The launcher checks the CEF build ID before loading it and falls back to unmodified Spotify after an update; remove `~/.local/share/applications/spotify.desktop` to disable the override.
 - **Optional Spotify:** The installer asks whether to install Spotify (default: No); accepting installs the package, not the CEF shim. The frameless shim is a separate, version-specific manual workaround.
 - **Web apps:** `/packager install` launches sites with the user's default browser. Chromium-family browsers use `--app` mode; other browsers open the URL normally. Browser sessions, sign-ins, and extensions remain in that browser's profile. Chromium app windows may display a browser title bar; there is no general frameless tiled-window switch. Previously managed shortcuts are backed up as `.desktop.browser-backup` when migrated.
 - **Control Center:** Unified panel for Wi-Fi, Bluetooth, Audio sinks, Night Light, Caffeine, and power modes.
 - **Material You / Community Themes:** Oasis Abyss is the default community palette; wallpaper-derived colors remain available in Noctalia Settings.
-- **Launcher package manager:** `/packager` offers Install (official, AUR, terminal, web, and Windows apps) and Remove (packages, terminal, web, and Windows apps). Use `/packager install winexe` to test an `.exe` in its own Wine prefix and confirm before creating a launcher; `/packager remove winexe` removes only managed shortcuts, leaving executables and Wine data untouched. Package removal uses `pacman -Rns`; AUR installs via `paru` or `yay` automatically accept prompts and **skip PKGBUILD review**, so only install packages you trust. Web apps use the default browser. Reinstall the plugins with `bin/eva-noctalia-package-manager-install`.
-- **Customization:** `/customization greeter` previews and selects SilentSDDM presets. `/customization terminal preview` lists the installed [Oh My Posh themes](https://github.com/JanDeDobbeleer/oh-my-posh/tree/main/themes) and renders each prompt in Kitty without applying it; `/customization terminal select` opens a Preview/Apply confirmation. Apply changes the prompt in **new Zsh sessions** only. It requires Eva's managed Zsh prompt block; the provider installer upgrades that exact block when present and never replaces an unrelated `~/.zshrc`. For a custom Zsh configuration, add `oh-my-posh init zsh --config "$HOME/.config/ohmyposh/current.omp.json"` yourself. Install the `oh-my-posh` package to obtain the bundled theme collection.
+- **Launcher package manager:** `/packager` offers Install (official, AUR, terminal, web, and Windows apps) and Remove (packages, terminal, web, and Windows apps). Use `/packager install winexe` to test an `.exe` in its own Wine prefix and confirm before creating a launcher; `/packager remove winexe` removes only managed shortcuts, leaving executables and Wine data untouched. Package removal uses `pacman -Rns`; AUR installs via `paru` or `yay` automatically accept prompts and **skip PKGBUILD review**, so only install packages you trust. Web apps use the default browser. Reinstall the plugins with `bin/nexora-noctalia-package-manager-install`.
+- **Customization:** `/customization greeter` previews and selects SilentSDDM presets. `/customization terminal preview` lists the installed [Oh My Posh themes](https://github.com/JanDeDobbeleer/oh-my-posh/tree/main/themes) and renders each prompt in Kitty without applying it; `/customization terminal select` opens a Preview/Apply confirmation. Apply changes the prompt in **new Zsh sessions** only. It requires Nexora's managed Zsh prompt block; the provider installer upgrades that exact block when present and never replaces an unrelated `~/.zshrc`. For a custom Zsh configuration, add `oh-my-posh init zsh --config "$HOME/.config/ohmyposh/current.omp.json"` yourself. Install the `oh-my-posh` package to obtain the bundled theme collection.
 
 ### 3. Native Keybind Cheatsheet & Live Editor
 <p align="center">
-  <img src="assets/screenshots/keybinds-popup.png" alt="Eva Linux Keybind Cheatsheet" width="85%" style="border-radius: 10px;" />
+  <img src="assets/screenshots/keybinds-popup.png" alt="Nexora Keybind Cheatsheet" width="85%" style="border-radius: 10px;" />
 </p>
 
 - **Shortcut:** Press `Super + Shift + /` anytime to toggle the cheatsheet overlay.
@@ -154,13 +157,13 @@ Eva Linux transforms any compatible, minimal or existing **Arch Linux** installa
 
 ### 4. Restricted Wallpaper Synchronization
 - The user-session watcher detects wallpaper changes made through Noctalia.
-- **SilentSDDM:** Non-animated presets use `/usr/share/sddm/themes/silent/backgrounds/eva-wallpaper.jpg`; the three animated presets retain their videos.
+- **SilentSDDM:** Non-animated presets use `/usr/share/sddm/themes/silent/backgrounds/nexora-wallpaper.jpg`; the three animated presets retain their videos.
 - **HyperFluent GRUB:** Updates `/boot/grub/themes/hyperfluent/background.png` with the desktop wallpaper or the selected animated preset's still frame. Wallpaper sync never runs `grub-mkconfig`; initial GRUB theme installation does.
 - Images are converted as your user and passed as bytes to a fixed-destination helper. There is no passwordless general-purpose `cp` grant. Failed configured backends return an error; absent optional themes are skipped.
 
 ### 5. Robust Backup & Restoration
-- By default, snapshots the listed desktop configurations in `~/eva_backups/backup_YYYYMMDD_HHMMSS_XXXXXX/` with a manifest. Symlink contents are copied into independent snapshots.
-- Run `eva-restore` to choose a snapshot and restore its user configurations. System reference copies are not automatically restored; this is not a package or full-system rollback.
+- By default, snapshots the listed desktop configurations in `~/nexora_backups/backup_YYYYMMDD_HHMMSS_XXXXXX/` with a manifest. Symlink contents are copied into independent snapshots.
+- Run `nexora-restore` to choose a snapshot and restore its user configurations. System reference copies are not automatically restored; this is not a package or full-system rollback.
 
 ---
 
@@ -180,12 +183,12 @@ The bootstrap fetches the repository itself. Review the script before piping it
 to Bash. This URL installs the current GitHub `main`:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/AmanicX/eva-linux/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/AmanicX/nexora-linux/main/install.sh | bash
 ```
 To request the full wallpaper pack in the same one-line install:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/AmanicX/eva-linux/main/install.sh | bash -s -- --all-wallpapers
+curl -fsSL https://raw.githubusercontent.com/AmanicX/nexora-linux/main/install.sh | bash -s -- --all-wallpapers
 ```
 
 The installer asks whether to fetch all wallpapers; declining keeps only the
@@ -197,9 +200,8 @@ wallpapers before the installer runs; use the one-command bootstrap to avoid tha
 Clone the repository and run the setup script:
 
 ```bash
-git clone https://github.com/AmanicX/eva-linux.git
-cd eva-linux
-git switch --detach v2.5
+git clone https://github.com/AmanicX/nexora-linux.git
+cd nexora-linux
 ./setup.sh
 ```
 
@@ -253,7 +255,7 @@ See [docs/INSTALLER.md](docs/INSTALLER.md) for the current installer pipeline.
 - **Eva Advanced AI Chatbot:** Multi-theme, memory-aware AI character and world chat studio. Can be installed during setup or skipped.
 - **Browser Selection:** Choose between Firefox, Zen Browser, Brave, Chromium, Google Chrome, or Vivaldi during setup.
 - **AUR Helper:** Automatic detection and selection between `yay` and `paru`.
-- **Login and boot themes:** SDDM switching requires consent; the active session is not stopped. GRUB theming requires an existing GRUB installation. No Eva Plymouth theme is shipped in v2.2, so the existing splash is left unchanged.
+- **Login and boot themes:** SDDM switching requires consent; the active session is not stopped. GRUB theming requires an existing GRUB installation. No Nexora Plymouth theme is shipped, so the existing splash is left unchanged.
 
 ## ✦ Validation
 
@@ -276,7 +278,7 @@ advanced KDL constructs outside the supported subset must be edited manually.
 
 ## ✦ Upstream Attribution & Credits
 
-Eva Linux is built upon exceptional projects by the open-source community:
+Nexora is built upon exceptional projects by the open-source community:
 
 - **[Niri](https://github.com/YaLixDee/niri)** by YaLixDee — Scrollable tiling Wayland compositor (GPL-3.0-or-later)
 - **[Noctalia](https://github.com/noctalia-dev/noctalia)** by Clement Fombonne & team — Desktop shell environment (MIT)

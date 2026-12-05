@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # ==============================================================================
-#  ✦ Eva Linux v2.4 — Quick Bootstrap Installer
-#  https://github.com/AmanicX/eva-linux
+#  ✦ Nexora — Quick Bootstrap Installer
+#  https://github.com/AmanicX/nexora-linux
 #
 #  Usage:
-#    curl -fsSL https://raw.githubusercontent.com/AmanicX/eva-linux/main/install.sh | bash
+#    curl -fsSL https://raw.githubusercontent.com/AmanicX/nexora-linux/main/install.sh | bash
 #    or:
-#    bash -c "$(curl -fsSL https://raw.githubusercontent.com/AmanicX/eva-linux/main/install.sh)"
+#    bash -c "$(curl -fsSL https://raw.githubusercontent.com/AmanicX/nexora-linux/main/install.sh)"
 # ==============================================================================
 
 set -Eeuo pipefail
@@ -31,7 +31,7 @@ fi
 
 # Root check
 if [[ ${EUID} -eq 0 ]]; then
-    printf "${C_RED}${C_BOLD}Error:${C_RESET} Do not run this installer directly as root.\nPlease run as your regular user with sudo privileges:\n  curl -fsSL https://raw.githubusercontent.com/AmanicX/eva-linux/main/install.sh | bash\n" >&2
+    printf "${C_RED}${C_BOLD}Error:${C_RESET} Do not run this installer directly as root.\nPlease run as your regular user with sudo privileges:\n  curl -fsSL https://raw.githubusercontent.com/AmanicX/nexora-linux/main/install.sh | bash\n" >&2
     exit 1
 fi
 
@@ -44,14 +44,14 @@ if [[ -n "${SCRIPT_DIR}" && -f "${SCRIPT_DIR}/setup.sh" && -d "${SCRIPT_DIR}/mod
     exec bash "${SCRIPT_DIR}/setup.sh" "$@"
 fi
 
-printf "\n${C_CRIMSON}${C_BOLD}✦ Eva Linux v2.4${C_RESET} — Fetching installer repository...\n"
+printf "\n${C_CRIMSON}${C_BOLD}✦ Nexora${C_RESET} — Fetching installer repository...\n"
 if ! command -v git >/dev/null 2>&1; then
     printf 'Git is required. Install it with: sudo pacman -S --needed git\n' >&2
     exit 1
 fi
-CLONE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/eva-linux.XXXXXXXX")"
+CLONE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/nexora-linux.XXXXXXXX")"
 
-if ! git clone --depth 1 --filter=blob:none --sparse "https://github.com/AmanicX/eva-linux.git" "${CLONE_DIR}"; then
+if ! git clone --depth 1 --filter=blob:none --sparse "https://github.com/AmanicX/nexora-linux.git" "${CLONE_DIR}"; then
     printf "${C_RED}Failed to clone repository from GitHub.${C_RESET}\n" >&2
     exit 1
 fi

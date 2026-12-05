@@ -63,7 +63,7 @@ fi''',
             )
             (home / ".zshrc").write_text(old + "\n# personal alias\n")
             result = subprocess.run(
-                ["bash", str(ROOT / "bin/eva-noctalia-package-manager-install")],
+                ["bash", str(ROOT / "bin/nexora-noctalia-package-manager-install")],
                 env={"HOME": directory, "PATH": "/usr/bin:/bin"}, capture_output=True, text=True,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -84,7 +84,7 @@ fi''',
         import tomllib
         with tempfile.TemporaryDirectory() as directory:
             env = {"HOME": directory, "PATH": "/usr/bin:/bin"}
-            script = ROOT / "bin/eva-noctalia-package-manager-install"
+            script = ROOT / "bin/nexora-noctalia-package-manager-install"
             result = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             config = tomllib.loads((Path(directory) / ".config/noctalia/config.toml").read_text())
@@ -116,7 +116,7 @@ fi''',
             self.assertIn('query = "terminal "', customization)
             self.assertNotIn("[[launcher_provider]]", (plugin.parent / "greeter/plugin.toml").read_text())
             self.assertNotIn("[[launcher_provider]]", (plugin.parent / "winexe/plugin.toml").read_text())
-            self.assertTrue((Path(directory) / ".local/bin/eva-webapp-browser").is_file())
+            self.assertTrue((Path(directory) / ".local/bin/nexora-webapp-browser").is_file())
             portal = Path(directory) / ".config/xdg-desktop-portal/niri-portals.conf"
             self.assertIn("FileChooser=luciole;gtk;", portal.read_text())
             again = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True)
@@ -127,7 +127,7 @@ fi''',
         import tomllib
         with tempfile.TemporaryDirectory() as directory:
             env = {"HOME": directory, "PATH": "/usr/bin:/bin"}
-            script = ROOT / "bin/eva-noctalia-package-manager-install"
+            script = ROOT / "bin/nexora-noctalia-package-manager-install"
             path = Path(directory) / ".config/noctalia/config.toml"
             self.assertEqual(subprocess.run(["bash", str(script)], env=env).returncode, 0)
             original = path.read_text().replace(
@@ -153,7 +153,7 @@ fi''',
         self.assertIn("\nprefer-no-csd\n", config)
 
     def test_spotify_launcher_checks_cef_before_preloading(self):
-        launcher = ROOT / "bin/eva-spotify-frameless"
+        launcher = ROOT / "bin/nexora-spotify-frameless"
         result = subprocess.run(["bash", "-n", str(launcher)], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         script = launcher.read_text()

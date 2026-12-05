@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Eva Linux v2 Niri Keybind Manager & Cheatsheet Generator
+Nexora Niri Keybind Manager & Cheatsheet Generator
 - Parses ~/.config/niri/keybinds.kdl
 - Intelligently groups repetitive patterns (e.g. Super + 1–9)
 - Human-friendly descriptions and logical categorization
@@ -220,7 +220,7 @@ def human_description(action_name, args, title):
                 return "Lock screen"
             if len(args) > 1:
                 return f"Noctalia {args[1].replace('-', ' ').title()}"
-        if "astra-keybinds-toggle" in cmd:
+        if "nexora-keybinds-toggle" in cmd or "eva-keybinds-toggle" in cmd:
             return "Keyboard shortcuts cheatsheet"
         return "Run " + " ".join([base] + args[1:])
     
@@ -533,7 +533,7 @@ def check_conflict(binds, new_spec, target_line_no=None):
 def atomic_write(path, text, follow_symlinks=True):
     destination = os.path.realpath(path) if follow_symlinks else os.path.abspath(path)
     os.makedirs(os.path.dirname(destination), exist_ok=True)
-    fd, temporary = tempfile.mkstemp(prefix=".eva-", dir=os.path.dirname(destination))
+    fd, temporary = tempfile.mkstemp(prefix=".nexora-", dir=os.path.dirname(destination))
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as output:
             output.write(text)
@@ -551,7 +551,7 @@ def apply_edit(target_line_no, new_spec, mode="replace", swap_line_no=None, expe
     """Serialize editor transactions, using a stable lock beside the real file."""
     if not os.path.exists(CONFIG):
         return False, f"Config file not found: {CONFIG}"
-    lock_path = os.path.join(os.path.dirname(os.path.realpath(CONFIG)), ".eva-keybinds.lock")
+    lock_path = os.path.join(os.path.dirname(os.path.realpath(CONFIG)), ".nexora-keybinds.lock")
     try:
         fd = os.open(lock_path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
         with os.fdopen(fd, "a") as lock:
@@ -612,11 +612,11 @@ def apply_locked_edit(target_line_no, new_spec, mode, swap_line_no, expected_rev
 
     # Write test file in the SAME directory so relative includes succeed
     config_dir = os.path.dirname(CONFIG)
-    fd, test_keybinds_path = tempfile.mkstemp(prefix=".eva-keybinds-", suffix=".kdl", dir=config_dir)
+    fd, test_keybinds_path = tempfile.mkstemp(prefix=".nexora-keybinds-", suffix=".kdl", dir=config_dir)
     os.close(fd)
     test_main_path = None
     try:
-        fd, test_main_path = tempfile.mkstemp(prefix=".eva-config-", suffix=".kdl", dir=config_dir)
+        fd, test_main_path = tempfile.mkstemp(prefix=".nexora-config-", suffix=".kdl", dir=config_dir)
         os.close(fd)
         with open(test_keybinds_path, "w", encoding="utf-8") as f:
             f.writelines(test_lines)

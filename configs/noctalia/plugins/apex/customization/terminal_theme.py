@@ -64,7 +64,7 @@ def apply(name):
     path = theme(name)
     zshrc = Path.home() / ".zshrc"
     if not zshrc.is_file() or "ohmyposh/current.omp.json" not in zshrc.read_text(encoding="utf-8"):
-        raise ValueError("Your Zsh config does not use Eva's theme selector. See the README.")
+        raise ValueError("Your Zsh config does not use Nexora's theme selector. See the README.")
     CONFIG.parent.mkdir(parents=True, exist_ok=True)
     if CONFIG.exists() and not CONFIG.is_symlink():
         raise ValueError("Refusing to replace a custom Oh My Posh config file")

@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class WallpaperTests(unittest.TestCase):
     def setUp(self):
-        self.api = runpy.run_path(str(ROOT / "bin/eva-wallpaper-sync"))
+        self.api = runpy.run_path(str(ROOT / "bin/nexora-wallpaper-sync"))
         self.globals = self.api["sync_all"].__globals__
 
     def test_settings_fallback_prefers_last_wallpaper(self):
@@ -76,7 +76,7 @@ class WallpaperTests(unittest.TestCase):
             Image.new("RGB", (2, 2), "red").save(image)
             self.globals["SDDM_THEME_DIR"] = directory
             (Path(directory) / "configs").mkdir()
-            (Path(directory) / "configs/eva.conf").write_text("[LockScreen]\n")
+            (Path(directory) / "configs/nexora.conf").write_text("[LockScreen]\n")
             with patch("subprocess.run") as run:
                 run.return_value = subprocess.CompletedProcess([], 0, b"", b"")
                 ok, _ = self.api["sync_sddm"](str(image))
@@ -84,7 +84,7 @@ class WallpaperTests(unittest.TestCase):
                 args, kwargs = run.call_args
                 self.assertEqual(
                     args[0],
-                    ["sudo", "-n", "/usr/local/libexec/eva-wallpaper-install", "sddm"],
+                    ["sudo", "-n", "/usr/local/libexec/nexora-wallpaper-install", "sddm"],
                 )
                 self.assertIsInstance(kwargs["input"], bytes)
                 self.assertNotIn(str(image), args[0])
@@ -94,7 +94,7 @@ class WallpaperTests(unittest.TestCase):
             theme = Path(directory)
             (theme / "configs").mkdir()
             (theme / "backgrounds").mkdir()
-            (theme / "configs/eva.conf").write_text(
+            (theme / "configs/nexora.conf").write_text(
                 '[LockScreen]\nbackground = "rei.mp4"\n'
                 '[LoginScreen]\nbackground = "rei.mp4"\n'
             )
@@ -111,10 +111,11 @@ class WallpaperTests(unittest.TestCase):
 
     def test_rule_does_not_grant_cp_or_all_users(self):
         source = (ROOT / "modules/11-wallpaper.sh").read_text()
-        self.assertNotIn("NOPASSWD: /usr/bin/cp", source)
+        self.assertNotIn("NOPASSWD: /usr/bin/cp", source.split("# Replace the legacy broad cp grant")[0])
+        self.assertIn("sudo grep -Fqx", source)
         self.assertNotIn("ALL ALL =", source)
         self.assertIn("visudo", source)
-        self.assertIn("/usr/local/libexec/eva-wallpaper-install avatar", source)
+        self.assertIn("/usr/local/libexec/nexora-wallpaper-install avatar", source)
 
     def test_avatar_path_comes_from_noctalia_shell_settings(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -131,7 +132,7 @@ class WallpaperTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             theme = Path(directory)
             (theme / "configs").mkdir()
-            (theme / "configs/eva.conf").touch()
+            (theme / "configs/nexora.conf").touch()
             avatar = theme / "profile.jpg"
             Image.new("RGB", (400, 200), "red").save(avatar)
             self.globals["SDDM_THEME_DIR"] = str(theme)
@@ -139,7 +140,7 @@ class WallpaperTests(unittest.TestCase):
                 run.return_value = subprocess.CompletedProcess([], 0, b"", b"")
                 self.assertTrue(self.api["sync_avatar"](str(avatar))[0])
                 args, kwargs = run.call_args
-                self.assertEqual(args[0], ["sudo", "-n", "/usr/local/libexec/eva-wallpaper-install", "avatar"])
+                self.assertEqual(args[0], ["sudo", "-n", "/usr/local/libexec/nexora-wallpaper-install", "avatar"])
                 self.assertNotIn(str(avatar), args[0])
                 with Image.open(io.BytesIO(kwargs["input"])) as result:
                     self.assertEqual((result.format, result.size), ("PNG", (256, 256)))
@@ -156,7 +157,7 @@ class WallpaperTests(unittest.TestCase):
 
 class WallpaperInstallerTests(unittest.TestCase):
     def setUp(self):
-        self.api = runpy.run_path(str(ROOT / "bin/eva-wallpaper-install"))
+        self.api = runpy.run_path(str(ROOT / "bin/nexora-wallpaper-install"))
 
     def test_wallpaper_choice_installs_default_only_or_full_pack(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -186,7 +187,7 @@ class WallpaperInstallerTests(unittest.TestCase):
 
     def test_rejects_paths_and_extra_arguments(self):
         result = subprocess.run(
-            ["python3", str(ROOT / "bin/eva-wallpaper-install"), "/etc/passwd"],
+            ["python3", str(ROOT / "bin/nexora-wallpaper-install"), "/etc/passwd"],
             input=b"not an image",
             capture_output=True,
         )

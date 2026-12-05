@@ -1,6 +1,6 @@
-# Eva Linux Keybind Cheatsheet & Interactive Editor
+# Nexora Keybind Cheatsheet & Interactive Editor
 
-Eva Linux features a native Wayland keybinding cheatsheet and live editor overlay built on **Quickshell** and **Niri**.
+Nexora features a native Wayland keybinding cheatsheet and live editor overlay built on **Quickshell** and **Niri**.
 
 ---
 

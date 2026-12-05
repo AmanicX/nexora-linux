@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-#  ✦ Eva Linux v2 Stable — Shared Installer Library
+#  ✦ Nexora — Shared Installer Library
 # ==============================================================================
 
 set -Eeuo pipefail
@@ -30,7 +30,7 @@ else
     C_MUTED=""
 fi
 
-LOG_DIR="${HOME}/.local/state/eva"
+LOG_DIR="${HOME}/.local/state/nexora"
 LOG_FILE="${LOG_DIR}/install-$(date +%Y%m%d-%H%M%S).log"
 mkdir -p "${LOG_DIR}"
 

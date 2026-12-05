@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-LAUNCHER = ROOT / "bin/eva-webapp-browser"
+LAUNCHER = ROOT / "bin/nexora-webapp-browser"
 
 
 class WebAppBrowserTests(unittest.TestCase):

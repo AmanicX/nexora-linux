@@ -10,19 +10,19 @@ import subprocess
 import tomllib
 import re
 
-DEFAULT_WALLPAPER = os.path.expanduser("~/Pictures/Wallpapers/eva-crimson-temple.jpg")
+DEFAULT_WALLPAPER = os.path.expanduser("~/Pictures/Wallpapers/nexora-crimson-temple.jpg")
 NOCTALIA_SETTINGS = os.path.expanduser("~/.local/state/noctalia/settings.toml")
 SDDM_THEME_DIR = "/usr/share/sddm/themes/silent"
 GRUB_THEME_DIR = "/boot/grub/themes/hyperfluent"
-INSTALL_HELPER = "/usr/local/libexec/eva-wallpaper-install"
+INSTALL_HELPER = "/usr/local/libexec/nexora-wallpaper-install"
 FACES_DIR = "/usr/share/sddm/faces"
 ANIMATED = frozenset({"ken", "rei", "silvia"})
 
 
 def animated_still():
-    """The root-owned selected eva.conf is authoritative; never trust user state."""
+    """The root-owned Nexora preset is authoritative; never trust user state."""
     try:
-        with open(f"{SDDM_THEME_DIR}/configs/eva.conf", encoding="utf-8") as file:
+        with open(f"{SDDM_THEME_DIR}/configs/nexora.conf", encoding="utf-8") as file:
             content = file.read()
         backgrounds = re.findall(r'(?m)^background\s*=\s*"([^"]+)"\s*$', content)
         if len(backgrounds) == 2 and backgrounds[0] == backgrounds[1]:
@@ -37,7 +37,7 @@ def animated_still():
 
 def has_animated_background():
     try:
-        with open(f"{SDDM_THEME_DIR}/configs/eva.conf", encoding="utf-8") as file:
+        with open(f"{SDDM_THEME_DIR}/configs/nexora.conf", encoding="utf-8") as file:
             content = file.read()
         return any(content.count(f'background = "{name}.mp4"') == 2 for name in ANIMATED)
     except OSError:
@@ -105,8 +105,8 @@ def sync_avatar(path=None):
     path = path or get_noctalia_avatar()
     if not path:
         return None, "No Noctalia avatar selected"
-    if not os.path.isfile(f"{SDDM_THEME_DIR}/configs/eva.conf"):
-        return None, "Eva SilentSDDM preset not configured; skipped"
+    if not os.path.isfile(f"{SDDM_THEME_DIR}/configs/nexora.conf"):
+        return None, "Nexora SilentSDDM preset not configured; skipped"
     try:
         from PIL import Image, ImageOps
 
@@ -152,8 +152,8 @@ def install_image(wallpaper_path, target):
 
 
 def sync_sddm(wallpaper_path):
-    if not os.path.isfile(f"{SDDM_THEME_DIR}/configs/eva.conf"):
-        return None, "Eva SilentSDDM preset not configured; skipped"
+    if not os.path.isfile(f"{SDDM_THEME_DIR}/configs/nexora.conf"):
+        return None, "Nexora SilentSDDM preset not configured; skipped"
     if has_animated_background():
         return None, "Animated greeter background retained"
     return install_image(wallpaper_path, "sddm")
@@ -176,7 +176,7 @@ def sync_wallpapers(wallpaper_path=None):
         print("Error: Could not locate a valid wallpaper to synchronize.", file=sys.stderr)
         return 1
 
-    print(f"✦ Eva Linux Wallpaper Sync: {wp}")
+    print(f"✦ Nexora Wallpaper Sync: {wp}")
     sddm_ok, sddm_msg = sync_sddm(wp)
     print(f"  [SDDM] {'skip' if sddm_ok is None else '✓' if sddm_ok else '✗'} {sddm_msg}")
 
@@ -194,7 +194,7 @@ def sync_all(wallpaper_path=None):
 
 def watch_mode():
     """Watch Noctalia settings file for wallpaper changes and sync automatically."""
-    print("✦ Eva Linux Wallpaper Watcher active. Monitoring Noctalia settings...")
+    print("✦ Nexora Wallpaper Watcher active. Monitoring Noctalia settings...")
     last_signature = None
     last_avatar = None
     retry_after = 0
@@ -225,7 +225,7 @@ def watch_mode():
         time.sleep(3)
 
 def main():
-    parser = argparse.ArgumentParser(description="Eva Linux v2 Wallpaper Synchronizer")
+    parser = argparse.ArgumentParser(description="Nexora Wallpaper Synchronizer")
     parser.add_argument("wallpaper", nargs="?", default=None, help="Path to wallpaper image (optional)")
     parser.add_argument("--watch", action="store_true", help="Run in continuous background watcher mode")
     args = parser.parse_args()

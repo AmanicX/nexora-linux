@@ -237,7 +237,7 @@ ShellRoot {
         checkConflictProc.revision = captureRevision;
         checkConflictProc.command = [
             "python3",
-            "/usr/local/bin/eva-keybinds-manager",
+            "/usr/local/bin/nexora-keybinds-manager",
             "--check-conflict", newSpec,
             "--target-line", String(item.line_no)
         ];
@@ -252,7 +252,7 @@ ShellRoot {
         }
         var args = [
             "python3",
-            "/usr/local/bin/eva-keybinds-manager",
+            "/usr/local/bin/nexora-keybinds-manager",
             "--apply", String(targetLine), newSpec,
             "--mode", mode,
             "--expected-revision", revision

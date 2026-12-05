@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
-#  ✦ Eva Linux v2.2 — Modular Desktop Setup Orchestrator
-#  https://github.com/AmanicX/eva-linux
+#  ✦ Nexora — Modular Desktop Setup Orchestrator
+#  https://github.com/AmanicX/nexora-linux
 # ==============================================================================
 
 set -Eeuo pipefail
@@ -17,12 +17,12 @@ export OPT_ALL_WALLPAPERS=0
 
 usage() {
     cat << 'HELP'
-Eva Linux v2.2 — Desktop Setup Installer
+Nexora — Desktop Setup Installer
 
 Usage:
   ./setup.sh [options]
   or:
-  bash bin/eva-installer [options]
+  bash bin/nexora-installer [options]
 
 Options:
   -y, --yes          Non-interactive mode (use recommended defaults for all prompts)
@@ -32,7 +32,7 @@ Options:
   -h, --help         Display this help message and exit
 
 Description:
-  Transforms a base Arch Linux installation into the Eva Linux v2.2
+  Transforms a base Arch Linux installation into the Nexora
   desktop environment featuring Niri, Noctalia 5, Kitty, Neovim/LazyVim,
   Quickshell keybind overlay, SilentSDDM, and HyperFluent GRUB theming.
 HELP
@@ -91,20 +91,18 @@ source "${MODULES_DIR}/14-verify.sh"
 # Banner
 clear || true
 cat << 'BANNER'
-  ______              _     _                  
- |  ____|            | |   (_)                 
- | |__ __   ____ _   | |    _ _ __  _   ___  __
- |  __|\ \ / / _` |  | |   | | '_ \| | | \ \/ /
- | |____\ V / (_| |  | |___| | | | | |_| |>  < 
- |______|\_/ \__,_|  |______|_|_| |_|\__,_/_/\_\
-                                                
+  _   _
+ | \ | | _____  _____  _ __ __ _
+ |  \| |/ _ \ \/ / _ \| '__/ _` |
+ | |\  |  __/>  < (_) | | | (_| |
+ |_| \_|\___/_/\_\___/|_|  \__,_|
 BANNER
-printf "  ${C_CRIMSON}${C_BOLD}✦ Eva Linux v2.2${C_RESET} — Script-based Desktop Setup Installer\n"
-printf "  ${C_MUTED}https://github.com/AmanicX/eva-linux${C_RESET}\n\n"
+printf "  ${C_CRIMSON}${C_BOLD}✦ Nexora${C_RESET} — Script-based Desktop Setup Installer\n"
+printf "  ${C_MUTED}https://github.com/AmanicX/nexora-linux${C_RESET}\n\n"
 
 # Verify non-root user execution
 if [[ ${EUID} -eq 0 ]]; then
-    step_error "Do not run eva-installer directly as root."
+    step_error "Do not run nexora-installer directly as root."
     printf "Please run as your regular user (with sudo privileges):\n  ./setup.sh\n" >&2
     exit 1
 fi

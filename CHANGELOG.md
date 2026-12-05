@@ -1,5 +1,17 @@
 # Changelog
 
+## v3 — Nexora major rebrand
+
+- Rename the desktop installer, commands, service, SDDM preset, backup location,
+  web pages and desktop artwork to Nexora (`AmanicX/nexora-linux`). Upgrade
+  existing installations by reviewing backups and rerunning `./setup.sh`;
+  a Git pull alone does not replace installed commands, services or sudoers rules.
+- Preserve Eva AI Studio as a separate optional application. Existing Eva
+  backups remain restorable, managed web shortcuts migrate with backups, and
+  managed Windows app shortcuts remain removable without deleting Wine data.
+- Keep the existing desktop palette and the Spotify install prompt defaulting
+  to No; the Spotify frameless shim remains opt-in.
+
 ## v2.6.3 — Greeter avatar synchronization
 
 - Sync the Noctalia shell profile picture to the matching SilentSDDM user avatar whenever it changes. Upgrade the wallpaper helper, user service and restricted sudoers rule to enable automatic updates.

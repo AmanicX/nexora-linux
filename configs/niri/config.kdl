@@ -1,4 +1,4 @@
-// Niri + Noctalia v5 — AstraOS
+// Niri + Noctalia v5 — Nexora
 // Target: Niri 26.04 and Noctalia v5 (the `noctalia` executable).
 // Validate the staged pair before installing: niri validate -c ./config.kdl
 // Mod is Super in a normal Niri session. Return means Enter.
@@ -80,7 +80,7 @@ layout {
 }
 
 spawn-at-startup "noctalia"
-spawn-at-startup "eva-keybinds-start"
+spawn-at-startup "nexora-keybinds-start"
 
 hotkey-overlay {
     skip-at-startup

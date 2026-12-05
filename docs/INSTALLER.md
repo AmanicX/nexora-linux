@@ -1,13 +1,13 @@
-# Eva Linux v2.4 desktop installer
+# Nexora v2.4 desktop installer
 
-Eva Linux configures an existing x86_64 Arch installation. It does not create
+Nexora configures an existing x86_64 Arch installation. It does not create
 an ISO, partition disks, install a base OS, or replace the bootloader.
 
 ## Entry points
 
 - `install.sh`: piped bootstrap or local checkout detection; requires Git.
-- `setup.sh`: forwards CLI arguments to `bin/eva-installer`.
-- `bin/eva-installer`: loads the shared library and runs `modules/00`–`14`.
+- `setup.sh`: forwards CLI arguments to `bin/nexora-installer`.
+- `bin/nexora-installer`: loads the shared library and runs `modules/00`–`14`.
 
 Run as a regular sudo-capable user, not through `sudo ./setup.sh`.
 
@@ -37,7 +37,7 @@ upgrades are not supported.
    LazyVim, GTK, and Fastfetch settings. Existing
    files are overwritten; declining backup does not protect them.
 7. Install keybind, restore, and browser helpers and generate the overlay data.
-8. Offer SDDM switching and SilentSDDM theming. Select `configs/eva.conf` in
+8. Offer SDDM switching and SilentSDDM theming. Select `configs/nexora.conf` in
    theme metadata; only wallpaper settings differ from the upstream preset.
 9. Offer HyperFluent theming only if GRUB is already detected. Back up GRUB
    defaults and stage generated configuration before replacing `grub.cfg`.
@@ -58,7 +58,7 @@ upgrades are not supported.
 14. Run every final check, summarize results, and return failure if required
     checks fail. Declined optional themes are not required checks.
 
-Logs: `~/.local/state/eva/install-*.log`.
+Logs: `~/.local/state/nexora/install-*.log`.
 Backups and rollback limits: [RESTORATION.md](RESTORATION.md).
 Existing installations: [SECURITY.md](SECURITY.md).
 
@@ -80,7 +80,7 @@ The AUR helper is built in a private temporary directory, cleaned on success
 or failure. AUR build scripts still execute as your user; review and trust
 their upstream sources before installation. Compatibility links preserve
 existing unrelated helpers, and the shipped Niri startup uses the canonical
-`eva-keybinds-start` command.
+`nexora-keybinds-start` command.
 
 Keyboard-only conflict-dialog tests (requires Qt 6 Quick Test):
 

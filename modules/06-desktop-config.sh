@@ -14,7 +14,7 @@ install_shell_config() {
     fi
     if [[ ! -e "${HOME}/.zshrc" && ! -L "${HOME}/.zshrc" ]]; then
         cp -- "${script_root}/configs/zsh/zshrc" "${HOME}/.zshrc"
-        step_success "Eva Zsh configuration installed"
+        step_success "Nexora Zsh configuration installed"
     else
         step_info "Existing ~/.zshrc preserved; use configs/zsh/zshrc as a reference"
     fi
@@ -32,7 +32,7 @@ run_desktop_config() {
     mkdir -p "${HOME}/.config"
     if command -v niri >/dev/null 2>&1; then
         if ! (
-            staged="$(mktemp -d "${HOME}/.config/.eva-niri.XXXXXXXX")" || exit 1
+            staged="$(mktemp -d "${HOME}/.config/.nexora-niri.XXXXXXXX")" || exit 1
             trap 'rm -rf -- "${staged}"' EXIT
             cp -- "${cfg_src}/niri"/*.kdl "${staged}/" || exit 1
             niri validate -c "${staged}/config.kdl"
@@ -60,7 +60,7 @@ run_desktop_config() {
     mkdir -p "${HOME}/.local/state/noctalia/community-palettes"
     cp -n -- "${cfg_src}/noctalia/community-palettes/Oasis%20Abyss.json" \
         "${HOME}/.local/state/noctalia/community-palettes/Oasis%20Abyss.json"
-    if [[ ! -f "${HOME}/.local/state/noctalia/settings.toml" ]] || ask_confirm "Apply Eva Linux default Noctalia state settings?" "y"; then
+    if [[ ! -f "${HOME}/.local/state/noctalia/settings.toml" ]] || ask_confirm "Apply Nexora default Noctalia state settings?" "y"; then
         python3 - "${cfg_src}/noctalia/settings.toml" "${HOME}/.local/state/noctalia/settings.toml" <<'PY'
 import json
 import os
@@ -74,7 +74,7 @@ Path(sys.argv[2]).write_text(content, encoding="utf-8")
 PY
         step_success "Noctalia 5 settings deployed"
     fi
-    "${script_root}/bin/eva-noctalia-package-manager-install"
+    "${script_root}/bin/nexora-noctalia-package-manager-install"
     step_success "Noctalia launcher package manager installed"
 
     # Luciole implements the FileChooser portal. Leave GNOME/GTK as fallbacks

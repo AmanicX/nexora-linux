@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # Only preload the shim with the exact libcef build against which it was tested.
 set -euo pipefail
-lib="${XDG_DATA_HOME:-$HOME/.local/share}/eva-spotify/frameless.so"
+lib="${XDG_DATA_HOME:-$HOME/.local/share}/nexora-spotify/frameless.so"
+if [[ ! -e "$lib" ]]; then
+    # Existing opt-in installs can keep their version-guarded Eva shim.
+    lib="${XDG_DATA_HOME:-$HOME/.local/share}/eva-spotify/frameless.so"
+fi
 expected="${lib%.so}.build-id"
 cef=/opt/spotify/libcef.so
 if [[ -r "$lib" && -r "$expected" && -r "$cef" ]] && command -v readelf >/dev/null; then

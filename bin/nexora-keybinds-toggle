@@ -2,15 +2,13 @@
 # Toggle the Quickshell keybind cheatsheet, regenerating data first.
 set -Eeuo pipefail
 
-if command -v eva-keybinds-manager >/dev/null 2>&1; then
-    GENERATOR="eva-keybinds-manager"
-elif [[ -x "/usr/share/eva/keybinds/gen-keybinds.py" ]]; then
-    GENERATOR="/usr/share/eva/keybinds/gen-keybinds.py"
-elif [[ -x "/usr/share/astra/keybinds/gen-keybinds.py" ]]; then
-    GENERATOR="/usr/share/astra/keybinds/gen-keybinds.py"
+if command -v nexora-keybinds-manager >/dev/null 2>&1; then
+    GENERATOR="nexora-keybinds-manager"
+elif [[ -x "/usr/share/nexora/keybinds/gen-keybinds.py" ]]; then
+    GENERATOR="/usr/share/nexora/keybinds/gen-keybinds.py"
 else
     SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" 2>/dev/null && pwd -P)"
-    GENERATOR="${SCRIPT_DIR}/eva-keybinds-manager"
+    GENERATOR="${SCRIPT_DIR}/nexora-keybinds-manager"
 fi
 
 if [[ -n "${GENERATOR:-}" ]]; then

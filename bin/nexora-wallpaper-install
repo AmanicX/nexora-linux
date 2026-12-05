@@ -11,7 +11,7 @@ import sys
 
 MAX_BYTES = 64 * 1024 * 1024
 TARGETS = {
-    "sddm": ("/usr/share/sddm/themes/silent/backgrounds", "eva-wallpaper.jpg"),
+    "sddm": ("/usr/share/sddm/themes/silent/backgrounds", "nexora-wallpaper.jpg"),
     "grub": ("/boot/grub/themes/hyperfluent", "background.png"),
 }
 FACES_DIR = "/usr/share/sddm/faces"
@@ -70,7 +70,7 @@ def atomic_install(directory_fd, name, data, allowed_names=None):
         if not stat.S_ISREG(info.st_mode):
             raise ValueError("Refusing a non-regular destination")
 
-    temporary = f".eva-wallpaper-{os.urandom(16).hex()}"
+    temporary = f".nexora-wallpaper-{os.urandom(16).hex()}"
     fd = os.open(
         temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
         0o600, dir_fd=directory_fd,

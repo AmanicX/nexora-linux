@@ -44,7 +44,7 @@ run_detect() {
         step_success "Distribution is Arch Linux or compatible rolling release"
     else
         step_warn "Distribution '${DETECTED_ID}' is not an Arch-based system."
-        step_warn "Eva Linux v2 primary desktop automation is designed for Arch Linux."
+        step_warn "Nexora desktop automation is designed for Arch Linux."
         if ! ask_confirm "Do you wish to continue anyway with best-effort mode?" "n"; then
             step_info "Aborting installation."
             exit 0
@@ -56,7 +56,7 @@ run_detect() {
     KERNEL="$(uname -r)"
     step_info "Architecture: ${ARCH} | Kernel: ${KERNEL}"
     if [[ "${ARCH}" != "x86_64" ]]; then
-        step_error "Unsupported architecture: ${ARCH}. Eva Linux requires x86_64."
+        step_error "Unsupported architecture: ${ARCH}. Nexora requires x86_64."
         exit 1
     fi
 

@@ -1,4 +1,4 @@
-"""Use the desktop FileChooser portal (Luciole on Eva/Niri) for file selection."""
+"""Use the desktop FileChooser portal (Luciole on Nexora/Niri) for file selection."""
 
 import uuid
 
@@ -13,7 +13,7 @@ def choose_file(title, patterns, selected):
         selected(None, f"File chooser portal unavailable: {exc.message}")
         return
     options = {
-        "handle_token": GLib.Variant("s", "eva_" + uuid.uuid4().hex),
+        "handle_token": GLib.Variant("s", "nexora_" + uuid.uuid4().hex),
         "filters": GLib.Variant(
             "a(sa(us))", [("Supported files", [(0, pattern) for pattern in patterns])]
         ),
