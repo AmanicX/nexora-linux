@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Install one bundled SilentSDDM preset into Nexora's fixed greeter config."""
+"""Install one bundled Nexora Greeter preset into Nexora's fixed SDDM config."""
 
 import os
 from pathlib import Path
@@ -11,10 +11,7 @@ import tempfile
 THEME = Path("/usr/share/sddm/themes/silent")
 PRESETS = frozenset({
     "default", "default-left", "default-right",
-    "catppuccin-frappe", "catppuccin-latte",
-    "catppuccin-macchiato", "catppuccin-mocha",
-    "eldritch-abyss", "eldritch-cthulhu", "eldritch-dusk",
-    "everforest", "gruvbox", "ken", "nord", "rei", "silvia",
+    "ken", "rei", "silvia",
 })
 ANIMATED = frozenset({"ken", "rei", "silvia"})
 
@@ -49,7 +46,7 @@ def render_preset(content, name):
 
 def select(name):
     if name not in PRESETS:
-        raise ValueError("Unknown SilentSDDM preset")
+        raise ValueError("Unknown Nexora Greeter preset")
     metadata = THEME / "metadata.desktop"
     source = THEME / "configs" / f"{name}.conf"
     target = THEME / "configs" / "nexora.conf"
@@ -61,7 +58,7 @@ def select(name):
     if re.findall(r"(?m)^ConfigFile=.*$", metadata.read_text(encoding="utf-8")) != [
         "ConfigFile=configs/nexora.conf"
     ]:
-        raise ValueError("Nexora SilentSDDM preset is not active")
+        raise ValueError("Nexora Greeter preset is not active")
     updated = render_preset(source.read_text(encoding="utf-8"), name)
     config_dir = target.parent
     temporary = None

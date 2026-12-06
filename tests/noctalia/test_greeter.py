@@ -20,15 +20,18 @@ WINDOW_SPEC.loader.exec_module(window)
 
 
 class PreviewTests(unittest.TestCase):
-    def test_all_bundled_presets_are_listed_with_wallpaper_rules(self):
+    def test_six_curated_presets_are_listed_with_theme_and_wallpaper_rules(self):
         with patch.object(backend, "THEME", ROOT / "themes/sddm/silent"):
             rows = backend.rows()
-        self.assertEqual(len(rows), 16)
+        self.assertEqual(len(rows), 6)
         by_name = {row["name"]: row["subtitle"] for row in rows}
+        self.assertEqual(set(by_name), {"default", "default-left", "default-right", "rei", "ken", "silvia"})
         for name in ("ken", "rei", "silvia"):
             self.assertIn("Animated greeter", by_name[name])
-        self.assertIn("Noctalia color match", by_name["catppuccin-mocha"])
-        self.assertNotIn("Noctalia color match", by_name["default"])
+            self.assertIn("Optional shell color match", by_name[name])
+        for name in ("default", "default-left", "default-right"):
+            self.assertIn("Nexora Shell theme", by_name[name])
+            self.assertNotIn("Optional shell color match", by_name[name])
 
     def test_preview_uses_isolated_metadata_and_rejects_unknown_presets(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -66,24 +69,36 @@ class PreviewTests(unittest.TestCase):
             (theme / "metadata.desktop").write_text("ConfigFile=configs/default.conf\n")
             (theme / "backgrounds/nexora-wallpaper.jpg").write_bytes(b"installed background")
             source = ('[LockScreen]\nbackground = ""\nuse-background-color = true\n'
-                      '[LoginScreen]\nbackground = ""\nuse-background-color = true\n')
-            (theme / "configs/gruvbox.conf").write_text(source)
+                      'background-color = "#000000"\n'
+                      '[LockScreen.Clock]\ncolor = "#FFFFFF"\n'
+                      '[LoginScreen]\nbackground = ""\nuse-background-color = true\n'
+                      'background-color = "#000000"\n')
+            (theme / "configs/default.conf").write_text(source)
             wallpaper = root / "current.png"
             Image.new("RGB", (4, 3), "red").save(wallpaper)
             isolated = root / "isolated"
             isolated.mkdir()
+            palette = {
+                "primary": "#D95757", "on_primary": "#0B0E14", "secondary": "#E6B450",
+                "error": "#AAD94C", "surface": "#0B0E14", "on_surface": "#D1D1C7",
+                "surface_container": "#1E222A", "on_surface_variant": "#8E959E",
+                "outline_variant": "#565B66",
+            }
             with patch.object(backend, "THEME", theme), \
                  patch.object(backend, "current_wallpaper", return_value=str(wallpaper)), \
+                 patch.object(backend, "current_palette", return_value=palette), \
                  patch.object(backend.tempfile, "mkdtemp", return_value=str(isolated)), \
                  patch.object(backend.subprocess, "Popen"):
-                backend.preview("gruvbox")
-            config = (isolated / "configs/gruvbox.conf").read_text()
+                backend.preview("default")
+            config = (isolated / "configs/default.conf").read_text()
             self.assertEqual(config.count('background = "nexora-wallpaper.jpg"'), 2)
             self.assertEqual(config.count("use-background-color = false"), 2)
+            self.assertIn('color = "#D95757"', config)
+            self.assertIn('background-color = "#0B0E14"', config)
             with Image.open(isolated / "backgrounds/nexora-wallpaper.jpg") as preview:
                 self.assertEqual(preview.format, "JPEG")
                 self.assertEqual(preview.getpixel((0, 0)), (254, 0, 0))
-            self.assertEqual((theme / "configs/gruvbox.conf").read_text(), source)
+            self.assertEqual((theme / "configs/default.conf").read_text(), source)
             self.assertEqual((theme / "backgrounds/nexora-wallpaper.jpg").read_bytes(), b"installed background")
 
     def test_wallpaper_unavailable_does_not_start_preview(self):
@@ -103,16 +118,20 @@ class PreviewTests(unittest.TestCase):
                     backend.preview("default")
                 popen.assert_not_called()
 
-    def test_palette_is_only_offered_for_eligible_presets(self):
+    def test_palette_is_only_offered_for_animated_presets(self):
         with patch.object(backend, "THEME", ROOT / "themes/sddm/silent"):
-            self.assertIsNone(backend.closest_palette("rei"))
+            self.assertIsNone(backend.closest_palette("default"))
+            self.assertIsNone(backend.closest_palette("default-left"))
             self.assertIsNone(backend.closest_palette("default-right"))
+            self.assertIsNone(backend.closest_palette("gruvbox"))
             self.assertIsNone(backend.closest_palette("../unsafe"))
             with tempfile.TemporaryDirectory() as directory:
                 palette = Path(directory) / "Sample%20Colors.json"
-                palette.write_text('{"dark":{"surface":"#282828","on_surface":"#ebdbb2"}}')
+                palette.write_text('{"dark":{"surface":"#000000","on_surface":"#C3C6FB"},"light":{"surface":"#FFFFFF","on_surface":"#000000"}}')
                 with patch.object(backend, "PALETTES", Path(directory)):
-                    self.assertEqual(backend.closest_palette("gruvbox"), "Sample Colors")
+                    self.assertEqual(backend.closest_palette("rei"), "Sample Colors")
+                    self.assertEqual(backend.closest_palette("ken"), "Sample Colors")
+                    self.assertEqual(backend.closest_palette("silvia"), "Sample Colors")
 
     def test_apply_never_changes_anything_before_privileged_confirmation(self):
         with patch.object(backend, "THEME", ROOT / "themes/sddm/silent"):
@@ -122,9 +141,12 @@ class PreviewTests(unittest.TestCase):
                     backend.apply("../../etc/shadow")
                 run.assert_not_called()
                 with patch.object(backend, "closest_palette", return_value="Sample Colors"):
-                    self.assertEqual(backend.apply("gruvbox", True), [])
+                    self.assertEqual(backend.apply("rei", True), [])
                 self.assertEqual(run.call_args_list[0].args[0],
-                                 ["pkexec", backend.SELECTOR, "gruvbox"])
+                                 ["pkexec", backend.SELECTOR, "rei"])
+                self.assertEqual(run.call_args_list[1].args[0],
+                                 ["noctalia", "msg", "wallpaper-set",
+                                  str(backend.THEME / "backgrounds/rei.png")])
                 self.assertEqual(run.call_args_list[-1].args[0],
                                  ["noctalia", "msg", "color-scheme-set",
                                   "community", "Sample Colors"])
@@ -149,7 +171,7 @@ class PreviewTests(unittest.TestCase):
              patch.object(backend, "selector_ready", return_value=False), \
              patch.object(backend.subprocess, "run") as run:
             with self.assertRaisesRegex(ValueError, "not installed"):
-                backend.apply("everforest", True)
+                backend.apply("rei", True)
             run.assert_not_called()
 
 

@@ -1,22 +1,81 @@
 #!/usr/bin/env python3
-"""Synchronize Noctalia wallpaper to configured SDDM and GRUB themes."""
+"""Synchronize Nexora Shell wallpaper, avatar, and theme colors to Nexora Greeter (SDDM) and GRUB."""
 
 import sys
 import os
 import time
 import argparse
 import io
+import json
 import subprocess
 import tomllib
 import re
+from pathlib import Path
+from urllib.parse import quote, unquote
 
 DEFAULT_WALLPAPER = os.path.expanduser("~/Pictures/Wallpapers/nexora-crimson-temple.jpg")
 NOCTALIA_SETTINGS = os.path.expanduser("~/.local/state/noctalia/settings.toml")
+COMMUNITY_PALETTES_DIR = os.path.expanduser("~/.local/state/noctalia/community-palettes")
 SDDM_THEME_DIR = "/usr/share/sddm/themes/silent"
 GRUB_THEME_DIR = "/boot/grub/themes/hyperfluent"
 INSTALL_HELPER = "/usr/local/libexec/nexora-wallpaper-install"
 FACES_DIR = "/usr/share/sddm/faces"
 ANIMATED = frozenset({"ken", "rei", "silvia"})
+HEX6 = re.compile(r"^#[0-9a-fA-F]{6}$")
+PALETTE_KEYS = (
+    "primary",
+    "on_primary",
+    "secondary",
+    "error",
+    "surface",
+    "on_surface",
+    "surface_container",
+    "on_surface_variant",
+    "outline_variant",
+)
+
+BUILTIN_PALETTES = {
+    "Ayu": {
+        "dark": {"primary": "#E6B450", "on_primary": "#0B0E14", "secondary": "#AAD94C", "error": "#D95757", "surface": "#0B0E14", "on_surface": "#D1D1C7", "surface_container": "#1e222a", "on_surface_variant": "#8E959E", "outline_variant": "#565B66"},
+        "light": {"primary": "#FF8F40", "on_primary": "#F8F9FA", "secondary": "#86B300", "error": "#E65050", "surface": "#F8F9FA", "on_surface": "#42474C", "surface_container": "#E4E6E9", "on_surface_variant": "#6E757C", "outline_variant": "#8A9199"},
+    },
+    "Catppuccin": {
+        "dark": {"primary": "#cba6f7", "on_primary": "#11111b", "secondary": "#fab387", "error": "#f38ba8", "surface": "#1e1e2e", "on_surface": "#cdd6f4", "surface_container": "#313244", "on_surface_variant": "#a3b4eb", "outline_variant": "#4c4f69"},
+        "light": {"primary": "#8839ef", "on_primary": "#eff1f5", "secondary": "#fe640b", "error": "#d20f39", "surface": "#eff1f5", "on_surface": "#4c4f69", "surface_container": "#ccd0da", "on_surface_variant": "#6c6f85", "outline_variant": "#a5adcb"},
+    },
+    "Dracula": {
+        "dark": {"primary": "#bd93f9", "on_primary": "#282A36", "secondary": "#ff79c6", "error": "#FF5555", "surface": "#282A36", "on_surface": "#F8F8F2", "surface_container": "#44475A", "on_surface_variant": "#d6d8e0", "outline_variant": "#5a5e77"},
+        "light": {"primary": "#8332f4", "on_primary": "#ffffff", "secondary": "#ff1399", "error": "#FF5555", "surface": "#f8f8f2", "on_surface": "#282a36", "surface_container": "#e6e6ea", "on_surface_variant": "#44475a", "outline_variant": "#cacad3"},
+    },
+    "Eldritch": {
+        "dark": {"primary": "#37f499", "on_primary": "#171928", "secondary": "#04d1f9", "error": "#f16c75", "surface": "#212337", "on_surface": "#ebfafa", "surface_container": "#292e42", "on_surface_variant": "#ABB4DA", "outline_variant": "#3b4261"},
+        "light": {"primary": "#fb5bb6", "on_primary": "#1e2029", "secondary": "#0ad6ff", "error": "#fb5b66", "surface": "#f0f3f4", "on_surface": "#1e2029", "surface_container": "#d5d9db", "on_surface_variant": "#1e2029", "outline_variant": "#c9cbcd"},
+    },
+    "Gruvbox": {
+        "dark": {"primary": "#b8bb26", "on_primary": "#282828", "secondary": "#fabd2F", "error": "#fb4934", "surface": "#282828", "on_surface": "#fbf1c7", "surface_container": "#3c3836", "on_surface_variant": "#ebdbb2", "outline_variant": "#57514e"},
+        "light": {"primary": "#98971a", "on_primary": "#fbf1c7", "secondary": "#d79921", "error": "#cc241d", "surface": "#fbf1c7", "on_surface": "#3c3836", "surface_container": "#ebdbb2", "on_surface_variant": "#7c6f64", "outline_variant": "#bdae93"},
+    },
+    "Kanagawa": {
+        "dark": {"primary": "#76946a", "on_primary": "#1f1f28", "secondary": "#c0a36e", "error": "#c34043", "surface": "#1f1f28", "on_surface": "#c8c093", "surface_container": "#2a2a37", "on_surface_variant": "#717c7c", "outline_variant": "#363646"},
+        "light": {"primary": "#6f894e", "on_primary": "#f2ecbc", "secondary": "#77713F", "error": "#c84053", "surface": "#f2ecbc", "on_surface": "#545464", "surface_container": "#e5ddb0", "on_surface_variant": "#8a8980", "outline_variant": "#cfc49c"},
+    },
+    "Noctalia": {
+        "dark": {"primary": "#f7e9a8", "on_primary": "#302c1e", "secondary": "#b3b8ed", "error": "#ed8296", "surface": "#15162e", "on_surface": "#ece9f4", "surface_container": "#20213d", "on_surface_variant": "#a5a7c6", "outline_variant": "#3e4166"},
+        "light": {"primary": "#5058b1", "on_primary": "#f0eff7", "secondary": "#555e88", "error": "#a53c59", "surface": "#dcddea", "on_surface": "#292b45", "surface_container": "#cfd2e4", "on_surface_variant": "#414765", "outline_variant": "#a4aac9"},
+    },
+    "Nord": {
+        "dark": {"primary": "#8fbcbb", "on_primary": "#2e3440", "secondary": "#88c0d0", "error": "#bf616a", "surface": "#2e3440", "on_surface": "#eceff4", "surface_container": "#3b4252", "on_surface_variant": "#d8dee9", "outline_variant": "#505a70"},
+        "light": {"primary": "#5e81ac", "on_primary": "#eceff4", "secondary": "#64adc2", "error": "#bf616a", "surface": "#eceff4", "on_surface": "#2e3440", "surface_container": "#e5e9f0", "on_surface_variant": "#4c566a", "outline_variant": "#c5cedd"},
+    },
+    "Rosé Pine": {
+        "dark": {"primary": "#ebbcba", "on_primary": "#191724", "secondary": "#9ccfd8", "error": "#eb6f92", "surface": "#191724", "on_surface": "#e0def4", "surface_container": "#26233a", "on_surface_variant": "#908caa", "outline_variant": "#403d52"},
+        "light": {"primary": "#d7827e", "on_primary": "#faf4ed", "secondary": "#56949F", "error": "#b4637a", "surface": "#fffaf3", "on_surface": "#575279", "surface_container": "#f2e9e1", "on_surface_variant": "#797593", "outline_variant": "#dfdad9"},
+    },
+    "Tokyo-Night": {
+        "dark": {"primary": "#7aa2f7", "on_primary": "#16161e", "secondary": "#bb9af7", "error": "#f7768e", "surface": "#1a1b26", "on_surface": "#c0caf5", "surface_container": "#24283b", "on_surface_variant": "#9aa5ce", "outline_variant": "#353D57"},
+        "light": {"primary": "#2e7de9", "on_primary": "#e1e2e7", "secondary": "#9854f1", "error": "#f52a65", "surface": "#e1e2e7", "on_surface": "#3760bf", "surface_container": "#d0d5e3", "on_surface_variant": "#6172b0", "outline_variant": "#b4b5b9"},
+    },
+}
 
 
 def animated_still():
@@ -43,9 +102,9 @@ def has_animated_background():
     except OSError:
         return False
 
+
 def get_noctalia_wallpaper():
-    """Retrieve current wallpaper from Noctalia CLI or settings.toml."""
-    # Try noctalia msg wallpaper-get
+    """Retrieve current wallpaper from Nexora Shell CLI or settings.toml."""
     try:
         res = subprocess.run(["noctalia", "msg", "wallpaper-get"], capture_output=True, text=True, timeout=2)
         if res.returncode == 0 and res.stdout.strip():
@@ -55,7 +114,6 @@ def get_noctalia_wallpaper():
     except (OSError, subprocess.TimeoutExpired):
         pass
 
-    # Try reading settings.toml
     if os.path.isfile(NOCTALIA_SETTINGS):
         try:
             with open(NOCTALIA_SETTINGS, "r", encoding="utf-8") as f:
@@ -79,7 +137,7 @@ def get_noctalia_wallpaper():
 
 
 def get_noctalia_avatar():
-    """Only the user's chosen Noctalia shell avatar, never a bundled default."""
+    """Only the user's chosen Nexora Shell avatar, never a bundled default."""
     try:
         with open(NOCTALIA_SETTINGS, "rb") as file:
             shell = tomllib.load(file).get("shell", {})
@@ -97,16 +155,132 @@ def avatar_signature():
         info = os.stat(path)
         return (path, info.st_mtime_ns, info.st_size)
     except OSError:
-        # A newly selected image may not exist yet; retry on the next poll.
         return None
+
+
+def _extract_palette(mapping):
+    if not isinstance(mapping, dict):
+        return None
+    result = {}
+    for key in PALETTE_KEYS:
+        value = mapping.get(key)
+        if not isinstance(value, str) or not HEX6.fullmatch(value):
+            return None
+        result[key] = value
+    return result
+
+
+def _find_community_palette_file(name):
+    palettes = Path(COMMUNITY_PALETTES_DIR)
+    if not name or not palettes.is_dir():
+        return None
+    for candidate in (palettes / f"{quote(name)}.json", palettes / f"{name}.json"):
+        if candidate.is_file() and not candidate.is_symlink():
+            return candidate
+    for file in palettes.glob("*.json"):
+        if not file.is_symlink() and unquote(file.stem) == name:
+            return file
+    return None
+
+
+def get_shell_theme_config():
+    try:
+        with open(NOCTALIA_SETTINGS, "rb") as file:
+            theme = tomllib.load(file).get("theme", {})
+        return theme if isinstance(theme, dict) else {}
+    except (OSError, tomllib.TOMLDecodeError):
+        return {}
+
+
+def get_shell_palette(wallpaper_path=None):
+    """Resolve the active Nexora Shell color palette for Nexora Greeter theme sync."""
+    theme = get_shell_theme_config()
+    if not theme:
+        return None
+    mode = "light" if theme.get("mode") == "light" else "dark"
+    source = theme.get("source", "builtin")
+
+    if source == "community":
+        name = theme.get("community_palette", "")
+        if isinstance(name, str) and name:
+            palette_file = _find_community_palette_file(name)
+            if palette_file is not None:
+                try:
+                    data = json.loads(palette_file.read_text(encoding="utf-8"))
+                    return _extract_palette(data.get(mode))
+                except (OSError, json.JSONDecodeError):
+                    return None
+    elif source == "builtin":
+        name = theme.get("builtin", "Noctalia")
+        if isinstance(name, str) and name in BUILTIN_PALETTES:
+            return _extract_palette(BUILTIN_PALETTES[name].get(mode))
+    elif source == "wallpaper":
+        wp = wallpaper_path or get_noctalia_wallpaper()
+        if wp and os.path.isfile(wp):
+            scheme = theme.get("wallpaper_scheme", "m3-tonal-spot")
+            try:
+                res = subprocess.run(
+                    ["noctalia", "theme", wp, "--scheme", str(scheme), f"--{mode}"],
+                    capture_output=True, text=True, timeout=15,
+                )
+                if res.returncode == 0:
+                    data = json.loads(res.stdout)
+                    return _extract_palette(data.get(mode) if isinstance(data.get(mode), dict) else data)
+            except (OSError, json.JSONDecodeError, subprocess.TimeoutExpired):
+                return None
+    return None
+
+
+def theme_signature():
+    theme = get_shell_theme_config()
+    if not theme:
+        return None
+    source = theme.get("source", "builtin")
+    mode = "light" if theme.get("mode") == "light" else "dark"
+    if source == "community":
+        name = str(theme.get("community_palette", ""))
+        palette_file = _find_community_palette_file(name)
+        mtime = palette_file.stat().st_mtime_ns if palette_file and palette_file.is_file() else 0
+        return (source, mode, name, mtime)
+    if source == "builtin":
+        return (source, mode, str(theme.get("builtin", "")), 0)
+    if source == "wallpaper":
+        wp = get_noctalia_wallpaper() or ""
+        try:
+            mtime = os.stat(wp).st_mtime_ns if wp else 0
+        except OSError:
+            mtime = 0
+        return (source, mode, str(theme.get("wallpaper_scheme", "")), wp, mtime)
+    return (source, mode)
+
+
+def sync_greeter_theme(wallpaper_path=None):
+    if not os.path.isfile(f"{SDDM_THEME_DIR}/configs/nexora.conf"):
+        return None, "Nexora Greeter (SDDM) preset not configured; skipped"
+    if has_animated_background():
+        return None, "Animated greeter colors retained"
+    palette = get_shell_palette(wallpaper_path)
+    if not palette:
+        return None, "Active Nexora Shell palette unavailable; skipped"
+    try:
+        payload = json.dumps(palette).encode("utf-8")
+        result = subprocess.run(
+            ["sudo", "-n", INSTALL_HELPER, "greeter-theme"],
+            input=payload, capture_output=True, timeout=30,
+        )
+        if result.returncode:
+            return False, result.stderr.decode(errors="replace").strip() or "Greeter theme sync refused"
+        return True, "Nexora Shell theme synchronized to Nexora Greeter (SDDM)"
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return False, str(error)
 
 
 def sync_avatar(path=None):
     path = path or get_noctalia_avatar()
     if not path:
-        return None, "No Noctalia avatar selected"
+        return None, "No Nexora Shell avatar selected"
     if not os.path.isfile(f"{SDDM_THEME_DIR}/configs/nexora.conf"):
-        return None, "Nexora SilentSDDM preset not configured; skipped"
+        return None, "Nexora Greeter (SDDM) preset not configured; skipped"
     try:
         from PIL import Image, ImageOps
 
@@ -124,9 +298,10 @@ def sync_avatar(path=None):
         )
         if result.returncode:
             return False, result.stderr.decode(errors="replace").strip() or "Avatar installation refused"
-        return True, "Noctalia avatar synchronized to SDDM"
+        return True, "Nexora Shell avatar synchronized to Nexora Greeter (SDDM)"
     except (ImportError, OSError, ValueError, subprocess.TimeoutExpired) as error:
         return False, str(error)
+
 
 def install_image(wallpaper_path, target):
     """Decode as the user; send only encoded bytes to the fixed-target helper."""
@@ -153,7 +328,7 @@ def install_image(wallpaper_path, target):
 
 def sync_sddm(wallpaper_path):
     if not os.path.isfile(f"{SDDM_THEME_DIR}/configs/nexora.conf"):
-        return None, "Nexora SilentSDDM preset not configured; skipped"
+        return None, "Nexora Greeter (SDDM) preset not configured; skipped"
     if has_animated_background():
         return None, "Animated greeter background retained"
     return install_image(wallpaper_path, "sddm")
@@ -168,6 +343,7 @@ def sync_grub(wallpaper_path):
             return False, "Animated preset still frame missing"
         return install_image(still, "grub")
     return install_image(wallpaper_path, "grub")
+
 
 def sync_wallpapers(wallpaper_path=None):
     """Synchronize wallpaper independently of avatar selection."""
@@ -190,15 +366,20 @@ def sync_all(wallpaper_path=None):
     wallpaper_result = sync_wallpapers(wallpaper_path)
     avatar_ok, avatar_msg = sync_avatar()
     print(f"  [Avatar] {'skip' if avatar_ok is None else '✓' if avatar_ok else '✗'} {avatar_msg}")
-    return 1 if wallpaper_result or avatar_ok is False else 0
+    theme_ok, theme_msg = sync_greeter_theme(wallpaper_path)
+    print(f"  [Theme] {'skip' if theme_ok is None else '✓' if theme_ok else '✗'} {theme_msg}")
+    return 1 if wallpaper_result or avatar_ok is False or theme_ok is False else 0
+
 
 def watch_mode():
-    """Watch Noctalia settings file for wallpaper changes and sync automatically."""
-    print("✦ Nexora Wallpaper Watcher active. Monitoring Noctalia settings...")
+    """Watch Nexora Shell settings for wallpaper, avatar, and theme changes and sync automatically."""
+    print("✦ Nexora Sync Watcher active. Monitoring Nexora Shell settings...")
     last_signature = None
     last_avatar = None
+    last_theme = None
     retry_after = 0
     avatar_retry_after = 0
+    theme_retry_after = 0
 
     while True:
         try:
@@ -207,7 +388,6 @@ def watch_mode():
             if current_wp and now >= retry_after:
                 signature = (current_wp, os.stat(current_wp).st_mtime_ns)
                 if signature != last_signature:
-                    # Wallpaper and avatar have independent retry/signature state.
                     if sync_wallpapers(current_wp) == 0:
                         last_signature = signature
                     else:
@@ -220,12 +400,21 @@ def watch_mode():
                     last_avatar = avatar
                 else:
                     avatar_retry_after = time.monotonic() + 30
+            theme = theme_signature()
+            if theme and theme != last_theme and now >= theme_retry_after:
+                ok, message = sync_greeter_theme(current_wp)
+                print(f"  [Theme] {'skip' if ok is None else '✓' if ok else '✗'} {message}", flush=True)
+                if ok in (True, None):
+                    last_theme = theme
+                else:
+                    theme_retry_after = time.monotonic() + 30
         except Exception as e:
             print(f"Watcher error: {e}", file=sys.stderr)
         time.sleep(3)
 
+
 def main():
-    parser = argparse.ArgumentParser(description="Nexora Wallpaper Synchronizer")
+    parser = argparse.ArgumentParser(description="Nexora Greeter & GRUB Synchronizer")
     parser.add_argument("wallpaper", nargs="?", default=None, help="Path to wallpaper image (optional)")
     parser.add_argument("--watch", action="store_true", help="Run in continuous background watcher mode")
     args = parser.parse_args()
@@ -234,6 +423,7 @@ def main():
         watch_mode()
     else:
         sys.exit(sync_all(args.wallpaper))
+
 
 if __name__ == "__main__":
     main()

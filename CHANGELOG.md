@@ -1,5 +1,20 @@
 # Changelog
 
+## v3.0.2 — Nexora Greeter (SDDM) live theme sync
+
+- Curate `/customization greeter` to 6 presets: `Default`, `Default Left`,
+  `Default Right`, and the 3 animated presets (`Rei`, `Ken`, `Silvia`).
+- Automatically synchronize the active Nexora Shell color palette (community,
+  built-in, and wallpaper-derived schemes in dark or light mode) to Default
+  Nexora Greeter layouts, including menu popups, tooltips, and the on-screen
+  keyboard, via the restricted `nexora-wallpaper-install greeter-theme` helper
+  and live watcher.
+- Keep animated presets (`Rei`, `Ken`, `Silvia`) protected from shell theme
+  overwrites while syncing their still frames to desktop & GRUB and offering an
+  optional shell color-match prompt on selection.
+- Rename user-facing "SilentSDDM" labels to **Nexora Greeter (SDDM)** while
+  preserving `/usr/share/sddm/themes/silent` path compatibility.
+
 ## v3.0.1 — Nexora Shell v0.1 integration
 
 - Build and install **Nexora Shell v0.1** (`AmanicX/nexora-shell`, forked from

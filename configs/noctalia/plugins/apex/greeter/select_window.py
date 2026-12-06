@@ -19,7 +19,7 @@ spec.loader.exec_module(backend)
 class Selection:
     def __init__(self, app, name):
         if name not in backend.presets():
-            raise ValueError("Unknown SilentSDDM preset")
+            raise ValueError("Unknown Nexora Greeter preset")
         self.app = app
         self.name = name
         self.window = Gtk.ApplicationWindow(application=app, title=f"Select {name}")
@@ -31,14 +31,14 @@ class Selection:
         self.window.set_child(box)
         box.append(Gtk.Label(label=f"Apply {name.replace('-', ' ').title()} to the login screen?",
                              xalign=0, wrap=True))
-        behavior = ("The greeter keeps its moving background. Its still frame becomes "
+        behavior = ("The greeter keeps its moving background and colors. Its still frame becomes "
                     "your desktop and GRUB wallpaper." if name in backend.VIDEO else
-                    "Your desktop wallpaper syncs to the greeter and GRUB.")
+                    "Your desktop wallpaper and Nexora Shell theme sync automatically to Nexora Greeter and GRUB.")
         box.append(Gtk.Label(label=behavior, xalign=0, wrap=True))
         palette = backend.closest_palette(name)
         self.match = None
-        if name not in backend.VIDEO and name not in backend.DEFAULT:
-            self.match = Gtk.CheckButton(label="Also match Noctalia colors" +
+        if name in backend.VIDEO:
+            self.match = Gtk.CheckButton(label="Also match Nexora Shell colors" +
                                          (f" (closest available: {palette})" if palette else
                                           " (no palette installed)"))
             self.match.set_sensitive(bool(palette))

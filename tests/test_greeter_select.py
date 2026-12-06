@@ -12,11 +12,11 @@ api = runpy.run_path(str(ROOT / "bin/nexora-greeter-select"))
 
 
 class GreeterSelectionTests(unittest.TestCase):
-    def test_every_preset_is_explicitly_allowlisted(self):
-        names = {
-            path.stem for path in (ROOT / "themes/sddm/silent/configs").glob("*.conf")
-        }
-        self.assertEqual(api["PRESETS"], names)
+    def test_six_curated_presets_are_explicitly_allowlisted(self):
+        expected = frozenset({"default", "default-left", "default-right", "ken", "rei", "silvia"})
+        self.assertEqual(api["PRESETS"], expected)
+        for name in expected:
+            self.assertTrue((ROOT / "themes/sddm/silent/configs" / f"{name}.conf").is_file())
 
     def test_all_bundled_configs_render_without_losing_animation(self):
         configs = ROOT / "themes/sddm/silent/configs"
@@ -36,7 +36,7 @@ class GreeterSelectionTests(unittest.TestCase):
             '[LockScreen]\nbackground = "original.mp4"\nuse-background-color = true\n'
             '[LoginScreen]\nbackground = "original.mp4"\nuse-background-color = true\n'
         )
-        selected = api["render_preset"](original, "gruvbox")
+        selected = api["render_preset"](original, "default-left")
         self.assertEqual(selected.count('background = "nexora-wallpaper.jpg"'), 2)
         self.assertEqual(selected.count("use-background-color = false"), 2)
         for name in api["ANIMATED"]:

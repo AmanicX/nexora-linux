@@ -261,6 +261,42 @@ class WallpaperInstallerTests(unittest.TestCase):
             self.assertEqual((faces / "other.face.icon").read_bytes(), b"keep")
             self.assertEqual((faces / "mine.face.icon").read_bytes(), b"image")
 
+    def test_greeter_theme_validates_palette_and_preserves_layout_without_touching_animated(self):
+        import json
+
+        valid = {
+            "primary": "#D95757", "on_primary": "#0B0E14", "secondary": "#E6B450",
+            "error": "#AAD94C", "surface": "#0B0E14", "on_surface": "#D1D1C7",
+            "surface_container": "#1E222A", "on_surface_variant": "#8E959E",
+            "outline_variant": "#565B66",
+        }
+        parsed = self.api["validate_payload"]("greeter-theme", json.dumps(valid).encode())
+        self.assertEqual(parsed, valid)
+
+        bad = dict(valid, primary="not-a-color")
+        with self.assertRaises(ValueError):
+            self.api["validate_payload"]("greeter-theme", json.dumps(bad).encode())
+        with self.assertRaises(ValueError):
+            self.api["validate_payload"]("greeter-theme", b"not json")
+
+        self.assertIsNone(self.api["detect_default_template"](
+            '[LockScreen]\nbackground = "silvia.mp4"\n[LoginScreen]\nbackground = "silvia.mp4"\n'
+        ))
+        self.assertEqual(
+            self.api["detect_default_template"]('[LoginScreen.LoginArea]\nposition = "left"\n'),
+            "default-left.conf",
+        )
+        self.assertEqual(
+            self.api["detect_default_template"]('[LoginScreen.LoginArea]\nposition = "right"\n'),
+            "default-right.conf",
+        )
+        default_conf = (ROOT / "themes/sddm/silent/configs/default.conf").read_text()
+        rendered = self.api["apply_palette_to_config"](default_conf, valid)
+        self.assertEqual(rendered.count('background = "nexora-wallpaper.jpg"'), 2)
+        self.assertIn('color = "#D95757"', rendered)
+        self.assertIn('background-color = "#1E222A"', rendered)
+        self.assertIn('active-content-color = "#0B0E14"', rendered)
+
     def test_rejects_user_writable_directory_chain(self):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaises((OSError, ValueError)):

@@ -1,8 +1,8 @@
 id = "apex/greeter"
-name = "SilentSDDM Greeter"
+name = "Nexora Greeter"
 version = "0.1.0"
 plugin_api = 42
 author = "apex"
-description = "Preview SilentSDDM presets in Noctalia's launcher."
+description = "Preview and select Nexora Greeter (SDDM) presets in Nexora Shell's launcher."
 icon = "palette"
 dependencies = ["python3", "sddm"]

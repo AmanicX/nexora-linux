@@ -1,4 +1,4 @@
-<h1 align="center">✦ Nexora v3.0.1</h1>
+<h1 align="center">✦ Nexora v3.0.2</h1>
 
 <p align="center">
   <strong>A script-based desktop setup installer transforming Arch Linux into an elegant, high-performance Wayland environment.</strong>
@@ -21,6 +21,14 @@
 ## ✦ Overview
 
 **Nexora is NOT an ISO.** It is a modular, script-based desktop setup installer.
+
+**v3.0.2 integrates Nexora Greeter (SDDM) with Nexora Shell themes:** Trims
+`/customization greeter` to 6 presets (`Default`, `Default Left`, `Default Right`,
+plus animated `Rei`, `Ken`, and `Silvia`). Default layouts automatically sync
+colors live from your active Nexora Shell palette (including popups and the
+on-screen keyboard) alongside wallpaper sync; animated presets keep their own
+moving background and colors, still sync their still frame to desktop & GRUB,
+and offer an optional shell color match on selection.
 
 **v3.0.1 switches the desktop shell to Nexora Shell v0.1:** Setup now builds
 and installs [`AmanicX/nexora-shell`](https://github.com/AmanicX/nexora-shell)

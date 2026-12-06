@@ -70,7 +70,7 @@ run_wallpaper() {
         return 1
     fi
     rule_file="$(mktemp)"
-    printf '%s ALL=(root) NOPASSWD: /usr/local/libexec/nexora-wallpaper-install sddm, /usr/local/libexec/nexora-wallpaper-install grub, /usr/local/libexec/nexora-wallpaper-install avatar\n' \
+    printf '%s ALL=(root) NOPASSWD: /usr/local/libexec/nexora-wallpaper-install sddm, /usr/local/libexec/nexora-wallpaper-install grub, /usr/local/libexec/nexora-wallpaper-install avatar, /usr/local/libexec/nexora-wallpaper-install greeter-theme\n' \
         "${sync_user}" > "${rule_file}"
     if ! sudo visudo -cf "${rule_file}"; then
         rm -f -- "${rule_file}"

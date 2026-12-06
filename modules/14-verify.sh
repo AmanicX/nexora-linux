@@ -44,7 +44,7 @@ run_verify() {
     check_item "Default Desktop Wallpaper" test -f "${HOME}/Pictures/Wallpapers/wallpaperflare.com_wallpaper(22).jpg"
     check_item "PipeWire Audio Stack" command -v pipewire
     if [[ "${SDDM_CONFIGURED:-0}" == "1" ]]; then
-        check_item "SilentSDDM Greeter Preset" test -f /usr/share/sddm/themes/silent/configs/nexora.conf
+        check_item "Nexora Greeter (SDDM) Preset" test -f /usr/share/sddm/themes/silent/configs/nexora.conf
     fi
     if [[ "${GRUB_CONFIGURED:-0}" == "1" ]]; then
         check_item "HyperFluent GRUB Theme" test -f /boot/grub/themes/hyperfluent/theme.txt

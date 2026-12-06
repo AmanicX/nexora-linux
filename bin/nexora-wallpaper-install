@@ -1,7 +1,8 @@
 #!/usr/bin/python3 -I
-"""Privileged, fixed-destination image writer. Never accepts source paths."""
+"""Privileged, fixed-destination writer for Nexora Greeter/GRUB images and theme colors."""
 
 import argparse
+import json
 import os
 from pathlib import PurePosixPath
 import pwd
@@ -10,19 +11,199 @@ import stat
 import sys
 
 MAX_BYTES = 64 * 1024 * 1024
+MAX_THEME_BYTES = 4096
 TARGETS = {
     "sddm": ("/usr/share/sddm/themes/silent/backgrounds", "nexora-wallpaper.jpg"),
     "grub": ("/boot/grub/themes/hyperfluent", "background.png"),
 }
 FACES_DIR = "/usr/share/sddm/faces"
+GREETER_CONFIGS_DIR = "/usr/share/sddm/themes/silent/configs"
+ANIMATED = frozenset({"ken", "rei", "silvia"})
+HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
+PALETTE_KEYS = (
+    "primary",
+    "on_primary",
+    "secondary",
+    "error",
+    "surface",
+    "on_surface",
+    "surface_container",
+    "on_surface_variant",
+    "outline_variant",
+)
 
 
 def validate_payload(target, data):
+    if target == "greeter-theme":
+        return validate_palette(data)
     if not data or len(data) > MAX_BYTES:
         raise ValueError("Image must be between 1 byte and 64 MiB")
     signature = b"\xff\xd8\xff" if target == "sddm" else b"\x89PNG\r\n\x1a\n"
     if not data.startswith(signature):
         raise ValueError("Expected JPEG for SDDM or PNG for GRUB/avatar")
+    return None
+
+
+def validate_palette(data):
+    if not data or len(data) > MAX_THEME_BYTES:
+        raise ValueError("Greeter palette JSON must be between 1 and 4096 bytes")
+    try:
+        parsed = json.loads(data.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise ValueError("Invalid greeter palette JSON") from None
+    if not isinstance(parsed, dict):
+        raise ValueError("Greeter palette must be a JSON object")
+    palette = {}
+    for key in PALETTE_KEYS:
+        value = parsed.get(key)
+        if not isinstance(value, str) or not HEX_COLOR.fullmatch(value):
+            raise ValueError(f"Invalid hex color for {key}")
+        palette[key] = value
+    return palette
+
+
+def apply_palette_to_config(content, palette):
+    """Apply validated Nexora Shell palette tokens to a Default Nexora Greeter config."""
+    content, backgrounds = re.subn(
+        r'(?m)^background\s*=.*$', 'background = "nexora-wallpaper.jpg"', content,
+    )
+    content, use_colors = re.subn(
+        r"(?m)^use-background-color\s*=.*$", "use-background-color = false", content,
+    )
+    if backgrounds != 2 or use_colors != 2:
+        raise ValueError("Preset does not contain both lock and login backgrounds")
+
+    section_rules = {
+        "LockScreen": {"background-color": f'"{palette["surface"]}"'},
+        "LockScreen.Clock": {"color": f'"{palette["primary"]}"'},
+        "LockScreen.Date": {"color": f'"{palette["on_surface"]}"'},
+        "LockScreen.Message": {"color": f'"{palette["on_surface"]}"'},
+        "LoginScreen": {"background-color": f'"{palette["surface"]}"'},
+        "LoginScreen.LoginArea.Avatar": {
+            "active-border-size": "2",
+            "active-border-color": f'"{palette["primary"]}"',
+            "inactive-border-color": f'"{palette["outline_variant"]}"',
+        },
+        "LoginScreen.LoginArea.Username": {"color": f'"{palette["on_surface"]}"'},
+        "LoginScreen.LoginArea.PasswordInput": {
+            "content-color": f'"{palette["on_surface"]}"',
+            "background-color": f'"{palette["surface_container"]}"',
+            "background-opacity": "0.75",
+            "border-size": "1",
+            "border-color": f'"{palette["primary"]}"',
+        },
+        "LoginScreen.LoginArea.LoginButton": {
+            "background-color": f'"{palette["surface_container"]}"',
+            "background-opacity": "0.75",
+            "active-background-color": f'"{palette["primary"]}"',
+            "active-background-opacity": "0.95",
+            "content-color": f'"{palette["on_surface"]}"',
+            "active-content-color": f'"{palette["on_primary"]}"',
+            "border-size": "1",
+            "border-color": f'"{palette["primary"]}"',
+        },
+        "LoginScreen.LoginArea.Spinner": {"color": f'"{palette["primary"]}"'},
+        "LoginScreen.LoginArea.WarningMessage": {
+            "normal-color": f'"{palette["on_surface"]}"',
+            "warning-color": f'"{palette["secondary"]}"',
+            "error-color": f'"{palette["error"]}"',
+        },
+        "LoginScreen.MenuArea.Popups": {
+            "background-color": f'"{palette["surface"]}"',
+            "background-opacity": "0.92",
+            "active-option-background-color": f'"{palette["primary"]}"',
+            "active-option-background-opacity": "0.90",
+            "content-color": f'"{palette["on_surface"]}"',
+            "active-content-color": f'"{palette["on_primary"]}"',
+            "border-size": "2",
+            "border-color": f'"{palette["primary"]}"',
+        },
+        "LoginScreen.MenuArea.Session": {
+            "background-color": f'"{palette["surface_container"]}"',
+            "content-color": f'"{palette["on_surface"]}"',
+            "active-content-color": f'"{palette["primary"]}"',
+        },
+        "LoginScreen.MenuArea.Layout": {
+            "background-color": f'"{palette["surface_container"]}"',
+            "content-color": f'"{palette["on_surface"]}"',
+            "active-content-color": f'"{palette["primary"]}"',
+        },
+        "LoginScreen.MenuArea.Keyboard": {
+            "background-color": f'"{palette["surface_container"]}"',
+            "content-color": f'"{palette["on_surface"]}"',
+            "active-content-color": f'"{palette["primary"]}"',
+        },
+        "LoginScreen.MenuArea.Power": {
+            "background-color": f'"{palette["surface_container"]}"',
+            "content-color": f'"{palette["on_surface"]}"',
+            "active-content-color": f'"{palette["primary"]}"',
+        },
+        "LoginScreen.VirtualKeyboard": {
+            "background-color": f'"{palette["surface"]}"',
+            "background-opacity": "0.92",
+            "key-content-color": f'"{palette["on_surface"]}"',
+            "key-color": f'"{palette["surface_container"]}"',
+            "key-opacity": "0.90",
+            "key-active-background-color": f'"{palette["primary"]}"',
+            "key-active-opacity": "0.95",
+            "selection-background-color": f'"{palette["primary"]}"',
+            "selection-content-color": f'"{palette["on_primary"]}"',
+            "primary-color": f'"{palette["on_primary"]}"',
+            "border-size": "2",
+            "border-color": f'"{palette["primary"]}"',
+        },
+        "Tooltips": {
+            "content-color": f'"{palette["on_surface"]}"',
+            "background-color": f'"{palette["surface"]}"',
+            "background-opacity": "0.92",
+        },
+    }
+
+    current_section = None
+    output_lines = []
+    for line in content.splitlines(keepends=True):
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            current_section = stripped[1:-1].strip()
+            output_lines.append(line)
+            continue
+        rules = section_rules.get(current_section)
+        if rules:
+            match = re.match(r"^([a-z0-9-]+)(\s*=\s*).*?(\r?\n?)$", line)
+            if match and match.group(1) in rules:
+                output_lines.append(
+                    f"{match.group(1)}{match.group(2)}{rules[match.group(1)]}{match.group(3)}"
+                )
+                continue
+        output_lines.append(line)
+    return "".join(output_lines)
+
+
+def detect_default_template(current_config):
+    """Preserve the active Default layout (center/left/right) and refuse animated presets."""
+    if any(current_config.count(f'background = "{name}.mp4"') == 2 for name in ANIMATED):
+        return None
+    in_login_area = False
+    for line in current_config.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            in_login_area = stripped[1:-1].strip() == "LoginScreen.LoginArea"
+            continue
+        if in_login_area:
+            match = re.match(r'^position\s*=\s*"(left|right|center)"\s*$', stripped)
+            if match:
+                pos = match.group(1)
+                return f"default-{pos}.conf" if pos in ("left", "right") else "default.conf"
+    return "default.conf"
+
+
+def read_trusted_file(directory_fd, filename):
+    info = os.stat(filename, dir_fd=directory_fd, follow_symlinks=False)
+    if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+        raise ValueError(f"Untrusted greeter file: {filename}")
+    fd = os.open(filename, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=directory_fd)
+    with os.fdopen(fd, "r", encoding="utf-8") as handle:
+        return handle.read()
 
 
 def avatar_filename():
@@ -59,9 +240,9 @@ def open_trusted_directory(path):
 
 
 def atomic_install(directory_fd, name, data, allowed_names=None):
-    """Replace only the fixed image entry; never follow an existing symlink."""
+    """Replace only the fixed entry; never follow an existing symlink."""
     if name not in (allowed_names or {item[1] for item in TARGETS.values()}):
-        raise ValueError("Unsupported image filename")
+        raise ValueError("Unsupported destination filename")
     try:
         info = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
     except FileNotFoundError:
@@ -90,15 +271,33 @@ def atomic_install(directory_fd, name, data, allowed_names=None):
             pass
 
 
+def install_greeter_theme(palette):
+    fd = open_trusted_directory(GREETER_CONFIGS_DIR)
+    try:
+        current = read_trusted_file(fd, "nexora.conf")
+        template_name = detect_default_template(current)
+        if template_name is None:
+            return
+        template = read_trusted_file(fd, template_name)
+        rendered = apply_palette_to_config(template, palette).encode("utf-8")
+        atomic_install(fd, "nexora.conf", rendered, {"nexora.conf"})
+    finally:
+        os.close(fd)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("target", choices=(*TARGETS, "avatar"))
+    parser.add_argument("target", choices=(*TARGETS, "avatar", "greeter-theme"))
     args = parser.parse_args()
     if os.geteuid() != 0:
         parser.exit(1, "This helper must be invoked through sudo.\n")
     try:
-        data = sys.stdin.buffer.read(MAX_BYTES + 1)
-        validate_payload(args.target, data)
+        limit = MAX_THEME_BYTES if args.target == "greeter-theme" else MAX_BYTES
+        data = sys.stdin.buffer.read(limit + 1)
+        palette = validate_payload(args.target, data)
+        if args.target == "greeter-theme":
+            install_greeter_theme(palette)
+            return 0
         directory, filename = (FACES_DIR, avatar_filename()) if args.target == "avatar" else TARGETS[args.target]
         fd = open_trusted_directory(directory)
         try:

@@ -12,7 +12,7 @@ function onQuery(text)
   if action ~= "view" and action ~= "select" then
     launcher.setResults(text, {{
       id = "view", title = "Preview themes",
-      subtitle = "View SilentSDDM presets without applying them",
+      subtitle = "View Nexora Greeter presets without applying them",
       glyph = "eye", query = "view ",
     }, {
       id = "select", title = "Select a theme",

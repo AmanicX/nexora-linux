@@ -27,7 +27,7 @@ function onQuery(text)
   if choice == "greeter" and mode ~= "view" and mode ~= "select" then
     launcher.setResults(text, {
       { id = "greeter:view", title = "Preview greeter themes",
-        subtitle = "See SilentSDDM presets without applying", glyph = "eye", query = "greeter view " },
+        subtitle = "See Nexora Greeter presets without applying", glyph = "eye", query = "greeter view " },
       { id = "greeter:select", title = "Choose greeter theme",
         subtitle = "Preview first, then confirm any change", glyph = "palette", query = "greeter select " },
     })
