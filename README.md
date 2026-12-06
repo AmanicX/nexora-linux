@@ -1,4 +1,4 @@
-<h1 align="center">✦ Nexora v3</h1>
+<h1 align="center">✦ Nexora v3.0.1</h1>
 
 <p align="center">
   <strong>A script-based desktop setup installer transforming Arch Linux into an elegant, high-performance Wayland environment.</strong>
@@ -8,7 +8,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
   <a href="https://archlinux.org"><img src="https://img.shields.io/badge/Platform-Arch%20Linux%20%7C%20x86__64-brightgreen.svg" alt="Platform"></a>
   <a href="https://github.com/YaLixDee/niri"><img src="https://img.shields.io/badge/Compositor-Niri%2026.04-orange.svg" alt="Compositor"></a>
-  <a href="https://github.com/noctalia-dev/noctalia"><img src="https://img.shields.io/badge/Shell-Noctalia%205-purple.svg" alt="Desktop Shell"></a>
+  <a href="https://github.com/AmanicX/nexora-shell"><img src="https://img.shields.io/badge/Shell-Nexora%20Shell%20v0.1-purple.svg" alt="Desktop Shell"></a>
   <a href="https://amanicx.github.io/nexora-linux/"><img src="https://img.shields.io/badge/Website-amanicx.github.io%2Fnexora--linux-crimson.svg" alt="Official Website"></a>
 </p>
 
@@ -21,6 +21,12 @@
 ## ✦ Overview
 
 **Nexora is NOT an ISO.** It is a modular, script-based desktop setup installer.
+
+**v3.0.1 switches the desktop shell to Nexora Shell v0.1:** Setup now builds
+and installs [`AmanicX/nexora-shell`](https://github.com/AmanicX/nexora-shell)
+(forked from Noctalia v5.6.0, keeping full profile and plugin compatibility) to
+`/usr/local/bin/nexora-shell` and updates Niri startup and shell keybinds to
+target `nexora-shell` directly.
 
 **v3 is the Nexora rebrand:** The installer, command-line tools, service,
 wallpaper and greeter assets, documentation and website now use Nexora names.

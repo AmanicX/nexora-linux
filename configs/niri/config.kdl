@@ -79,7 +79,7 @@ layout {
     }
 }
 
-spawn-at-startup "noctalia"
+spawn-at-startup "nexora-shell"
 spawn-at-startup "nexora-keybinds-start"
 
 hotkey-overlay {

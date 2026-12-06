@@ -4,16 +4,16 @@
 
 binds {
     // Noctalia v5 IPC. Shell must be running for these shortcuts.
-    Mod+Space repeat=false hotkey-overlay-title="App launcher" { spawn "noctalia" "msg" "panel-toggle" "launcher"; }
-    Mod+Alt+Space repeat=false hotkey-overlay-title="Wallpaper picker" { spawn "noctalia" "msg" "panel-toggle" "wallpaper"; }
-    Mod+Alt+Return repeat=false hotkey-overlay-title="Noctalia settings" { spawn "noctalia" "msg" "settings-toggle"; }
-    Mod+S repeat=false hotkey-overlay-title="Control Center" { spawn "noctalia" "msg" "panel-toggle" "control-center"; }
-    Mod+V repeat=false hotkey-overlay-title="Clipboard history" { spawn "noctalia" "msg" "panel-toggle" "clipboard"; }
-    Mod+Alt+M repeat=false hotkey-overlay-title="Media controls" { spawn "noctalia" "msg" "panel-toggle" "control-center" "media"; }
-    Mod+Alt+P repeat=false hotkey-overlay-title="Play / pause media" { spawn "noctalia" "msg" "media" "toggle"; }
-    Mod+Alt+Left repeat=false hotkey-overlay-title="Previous track" { spawn "noctalia" "msg" "media" "previous"; }
-    Mod+Alt+Right repeat=false hotkey-overlay-title="Next track" { spawn "noctalia" "msg" "media" "next"; }
-    Alt+Tab repeat=false hotkey-overlay-title="Window switcher" { spawn "noctalia" "msg" "window-switcher" "hold"; }
+    Mod+Space repeat=false hotkey-overlay-title="App launcher" { spawn "nexora-shell" "msg" "panel-toggle" "launcher"; }
+    Mod+Alt+Space repeat=false hotkey-overlay-title="Wallpaper picker" { spawn "nexora-shell" "msg" "panel-toggle" "wallpaper"; }
+    Mod+Alt+Return repeat=false hotkey-overlay-title="Noctalia settings" { spawn "nexora-shell" "msg" "settings-toggle"; }
+    Mod+S repeat=false hotkey-overlay-title="Control Center" { spawn "nexora-shell" "msg" "panel-toggle" "control-center"; }
+    Mod+V repeat=false hotkey-overlay-title="Clipboard history" { spawn "nexora-shell" "msg" "panel-toggle" "clipboard"; }
+    Mod+Alt+M repeat=false hotkey-overlay-title="Media controls" { spawn "nexora-shell" "msg" "panel-toggle" "control-center" "media"; }
+    Mod+Alt+P repeat=false hotkey-overlay-title="Play / pause media" { spawn "nexora-shell" "msg" "media" "toggle"; }
+    Mod+Alt+Left repeat=false hotkey-overlay-title="Previous track" { spawn "nexora-shell" "msg" "media" "previous"; }
+    Mod+Alt+Right repeat=false hotkey-overlay-title="Next track" { spawn "nexora-shell" "msg" "media" "next"; }
+    Alt+Tab repeat=false hotkey-overlay-title="Window switcher" { spawn "nexora-shell" "msg" "window-switcher" "hold"; }
     Mod+Tab repeat=false hotkey-overlay-title="Switch to previous workspace" { focus-workspace-previous; }
 
     // Shift+number moves ONE window; Ctrl+number retains the whole-column action.
@@ -30,25 +30,25 @@ binds {
     Mod+Shift+Slash repeat=false hotkey-overlay-title="Show this keybind menu" { spawn "nexora-keybinds-toggle"; }
 
     Mod+Return repeat=false hotkey-overlay-title="Open terminal (Kitty)" { spawn "kitty"; }
-    Mod+Alt+L repeat=false allow-inhibiting=false hotkey-overlay-title="Lock screen" { spawn "noctalia" "msg" "session" "lock"; }
+    Mod+Alt+L repeat=false allow-inhibiting=false hotkey-overlay-title="Lock screen" { spawn "nexora-shell" "msg" "session" "lock"; }
     Mod+B repeat=false hotkey-overlay-title="Open default browser" { spawn "nexora-default-browser"; }
     Mod+E repeat=false hotkey-overlay-title="Open files (Luciole)" { spawn "luciole"; }
 
     // Optional screen reader: install orca before enabling this shortcut.
     // Super+Alt+S allow-when-locked=true { spawn-sh "pkill orca || exec orca"; }
 
-    XF86AudioRaiseVolume allow-when-locked=true hotkey-overlay-title="Volume up" { spawn "noctalia" "msg" "volume-up"; }
-    XF86AudioLowerVolume allow-when-locked=true hotkey-overlay-title="Volume down" { spawn "noctalia" "msg" "volume-down"; }
-    XF86AudioMute allow-when-locked=true hotkey-overlay-title="Mute audio" { spawn "noctalia" "msg" "volume-mute"; }
-    XF86AudioMicMute allow-when-locked=true hotkey-overlay-title="Mute microphone" { spawn "noctalia" "msg" "mic-mute"; }
+    XF86AudioRaiseVolume allow-when-locked=true hotkey-overlay-title="Volume up" { spawn "nexora-shell" "msg" "volume-up"; }
+    XF86AudioLowerVolume allow-when-locked=true hotkey-overlay-title="Volume down" { spawn "nexora-shell" "msg" "volume-down"; }
+    XF86AudioMute allow-when-locked=true hotkey-overlay-title="Mute audio" { spawn "nexora-shell" "msg" "volume-mute"; }
+    XF86AudioMicMute allow-when-locked=true hotkey-overlay-title="Mute microphone" { spawn "nexora-shell" "msg" "mic-mute"; }
 
-    XF86AudioPlay allow-when-locked=true hotkey-overlay-title="Play / pause media" { spawn "noctalia" "msg" "media" "toggle"; }
-    XF86AudioStop allow-when-locked=true hotkey-overlay-title="Stop media" { spawn "noctalia" "msg" "media" "stop"; }
-    XF86AudioPrev allow-when-locked=true hotkey-overlay-title="Previous track" { spawn "noctalia" "msg" "media" "previous"; }
-    XF86AudioNext allow-when-locked=true hotkey-overlay-title="Next track" { spawn "noctalia" "msg" "media" "next"; }
+    XF86AudioPlay allow-when-locked=true hotkey-overlay-title="Play / pause media" { spawn "nexora-shell" "msg" "media" "toggle"; }
+    XF86AudioStop allow-when-locked=true hotkey-overlay-title="Stop media" { spawn "nexora-shell" "msg" "media" "stop"; }
+    XF86AudioPrev allow-when-locked=true hotkey-overlay-title="Previous track" { spawn "nexora-shell" "msg" "media" "previous"; }
+    XF86AudioNext allow-when-locked=true hotkey-overlay-title="Next track" { spawn "nexora-shell" "msg" "media" "next"; }
 
-    XF86MonBrightnessUp allow-when-locked=true hotkey-overlay-title="Brightness up" { spawn "noctalia" "msg" "brightness-up"; }
-    XF86MonBrightnessDown allow-when-locked=true hotkey-overlay-title="Brightness down" { spawn "noctalia" "msg" "brightness-down"; }
+    XF86MonBrightnessUp allow-when-locked=true hotkey-overlay-title="Brightness up" { spawn "nexora-shell" "msg" "brightness-up"; }
+    XF86MonBrightnessDown allow-when-locked=true hotkey-overlay-title="Brightness down" { spawn "nexora-shell" "msg" "brightness-down"; }
 
     Mod+O repeat=false hotkey-overlay-title="Toggle overview" { toggle-overview; }
 
@@ -183,8 +183,8 @@ binds {
 
     Mod+Escape allow-inhibiting=false hotkey-overlay-title="Toggle keyboard shortcuts inhibit" { toggle-keyboard-shortcuts-inhibit; }
 
-    Mod+Shift+E repeat=false hotkey-overlay-title="Session menu" { spawn "noctalia" "msg" "panel-toggle" "session"; }
-    Ctrl+Alt+Delete repeat=false hotkey-overlay-title="Session menu" { spawn "noctalia" "msg" "panel-toggle" "session"; }
+    Mod+Shift+E repeat=false hotkey-overlay-title="Session menu" { spawn "nexora-shell" "msg" "panel-toggle" "session"; }
+    Ctrl+Alt+Delete repeat=false hotkey-overlay-title="Session menu" { spawn "nexora-shell" "msg" "panel-toggle" "session"; }
     Mod+Ctrl+Shift+Escape repeat=false hotkey-overlay-title="Quit Niri" { quit; }
 
     Mod+Shift+P hotkey-overlay-title="Power off monitors" { power-off-monitors; }

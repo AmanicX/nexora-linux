@@ -69,6 +69,50 @@ install_optional_spotify() {
     step_success "Spotify installed"
 }
 
+install_nexora_shell() {
+    local repo="${NEXORA_SHELL_REPO:-https://github.com/AmanicX/nexora-shell.git}"
+    local ref="${NEXORA_SHELL_REF:-v0.1}"
+    local build_root="${NEXORA_SHELL_SRC_DIR:-${HOME}/.cache/nexora-shell-src}"
+    local build_deps=(
+        meson ninja pkgconf wayland-protocols
+        cairo curl fontconfig freetype2 git glib2 harfbuzz hicolor-icon-theme
+        jemalloc libglvnd libical libjxl libpipewire libqalculate librsvg
+        libsecret libsndfile libsodium libwebp libwireplumber libxkbcommon
+        libxml2 md4c pam polkit pango sdbus-cpp tomlplusplus wayland
+    )
+
+    step_info "Installing Nexora Shell build and runtime dependencies..."
+    sudo pacman -S --needed --noconfirm "${build_deps[@]}"
+
+    if [[ -d "${build_root}/.git" ]]; then
+        step_info "Updating Nexora Shell source (${ref})..."
+        git -C "${build_root}" fetch --depth 1 origin "${ref}"
+        git -C "${build_root}" checkout --force FETCH_HEAD
+    else
+        rm -rf "${build_root}"
+        step_info "Cloning Nexora Shell (${ref}) from ${repo}..."
+        git clone --depth 1 --branch "${ref}" "${repo}" "${build_root}"
+    fi
+
+    step_info "Building Nexora Shell from source..."
+    if [[ -d "${build_root}/build-release" ]]; then
+        meson setup --reconfigure "${build_root}/build-release" "${build_root}" \
+            --prefix=/usr/local -Dbuildtype=release -Dtests=disabled
+    else
+        meson setup "${build_root}/build-release" "${build_root}" \
+            --prefix=/usr/local -Dbuildtype=release -Dtests=disabled
+    fi
+    meson compile -C "${build_root}/build-release" noctalia noctalia-pam-helper
+    sudo meson install -C "${build_root}/build-release" --no-rebuild
+    sudo ln -sfn /usr/local/bin/noctalia /usr/local/bin/nexora-shell
+
+    if pacman -Q noctalia >/dev/null 2>&1; then
+        step_info "Removing stock noctalia package (keeping shared runtime libraries)..."
+        sudo pacman -R --noconfirm noctalia
+    fi
+    step_success "Nexora Shell installed to /usr/local/bin/nexora-shell"
+}
+
 run_desktop_packages() {
     step_header 6 14 "Core Desktop Packages & Dependencies"
     export INSTALL_NVIDIA_DKMS=0
@@ -200,11 +244,11 @@ run_desktop_packages() {
     fi
     step_success "Official repository packages installed"
 
-    # 3. AUR Packages (Noctalia, Quickshell, Luciole, xwayland-satellite, oh-my-posh, matugen)
+    # 3. AUR Packages (Quickshell, Luciole, xwayland-satellite, oh-my-posh, matugen)
     local aur_packages=()
 
-    # Check if packages are in official repos (e.g. noctalia/quickshell might be in extra on newer Arch)
-    for pkg in noctalia quickshell xwayland-satellite matugen oh-my-posh-bin; do
+    # Check if packages are in official repos (e.g. quickshell might be in extra on newer Arch)
+    for pkg in quickshell xwayland-satellite matugen oh-my-posh-bin; do
         if pacman -Si "${pkg}" >/dev/null 2>&1; then
             step_info "Installing ${pkg} from official repositories..."
             sudo pacman -S --needed --noconfirm "${pkg}"
@@ -226,6 +270,7 @@ run_desktop_packages() {
         "${AUR_HELPER}" -S --needed --noconfirm "${aur_packages[@]}"
     fi
 
+    install_nexora_shell
     install_optional_spotify
     step_success "All desktop packages and dependencies are installed"
 }

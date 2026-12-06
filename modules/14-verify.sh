@@ -25,7 +25,7 @@ run_verify() {
 
     check_item "Niri Compositor" command -v niri
     check_item "Niri Configuration Syntax" niri validate -c "${HOME}/.config/niri/config.kdl"
-    check_item "Noctalia 5 Shell" command -v noctalia
+    check_item "Nexora Shell" command -v nexora-shell
     check_item "Kitty Terminal" command -v kitty
     check_item "Luciole File Manager" command -v luciole
     check_item "Neovim IDE" command -v nvim

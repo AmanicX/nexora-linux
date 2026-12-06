@@ -1,5 +1,16 @@
 # Changelog
 
+## v3.0.1 — Nexora Shell v0.1 integration
+
+- Build and install **Nexora Shell v0.1** (`AmanicX/nexora-shell`, forked from
+  Noctalia v5.6.0) to `/usr/local/bin/nexora-shell` (with `/usr/local/bin/noctalia`
+  compatibility) instead of the upstream `noctalia` package.
+- Update Niri startup (`config.kdl`), all 23 shell keybinds (`keybinds.kdl`),
+  and post-install verification (`14-verify.sh`) to use `nexora-shell` directly.
+- Keep existing Noctalia profile, state, and custom provider paths compatible;
+  when upgrading an existing system, remove only the stock `noctalia` package
+  without stripping shared runtime libraries.
+
 ## v3 — Nexora major rebrand
 
 - Rename the desktop installer, commands, service, SDDM preset, backup location,

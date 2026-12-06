@@ -45,6 +45,7 @@ class PackageTests(unittest.TestCase):
             sudo() { echo "INSTALL $*"; }
             nvidia_kernel_headers() { echo linux-fixture-headers; }
             verify_nvidia_modules() { echo MODULE_BUILD_CHECKED; }
+            install_nexora_shell() { echo NEXORA_SHELL_INSTALLED; }
         """ + LOGGING + "\nrun_desktop_packages\n"
         result = subprocess.run(["bash", "-c", script], cwd=ROOT, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -59,6 +60,7 @@ class PackageTests(unittest.TestCase):
             pacman() { return 0; }
             sudo() { echo "INSTALL $*"; }
             verify_nvidia_modules() { echo UNEXPECTED_DRIVER_CHECK; return 1; }
+            install_nexora_shell() { :; }
         """ + LOGGING + "\nrun_desktop_packages\n"
         result = subprocess.run(["bash", "-c", script], cwd=ROOT, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -78,6 +80,7 @@ class PackageTests(unittest.TestCase):
             pacman() { [[ "$1" != -Si || "$2" != luciole ]]; }
             sudo() { echo "PACMAN $*"; }
             aur_helper() { echo "AUR $*"; }
+            install_nexora_shell() { :; }
         """ + LOGGING + "\nrun_desktop_packages\n"
         result = subprocess.run(["bash", "-c", script], cwd=ROOT, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -89,6 +92,28 @@ class PackageTests(unittest.TestCase):
         self.assertIn('Mod+E repeat=false hotkey-overlay-title="Open files (Luciole)" { spawn "luciole"; }', binding)
         popup = (ROOT / "configs/quickshell/keybinds/keybinds.json").read_text()
         self.assertIn('"action": "spawn \\"luciole\\""', popup)
+
+    def test_nexora_shell_builds_and_installs_from_fork(self):
+        with tempfile.TemporaryDirectory() as directory:
+            src_dir = Path(directory) / "nexora-shell"
+            script = """
+                source modules/05-desktop-packages.sh
+                NEXORA_SHELL_SRC_DIR="$1"
+                pacman() { [[ "$1" == -Q && "$2" == noctalia ]]; }
+                sudo() { echo "SUDO $*"; }
+                git() { echo "GIT $*"; }
+                meson() { echo "MESON $*"; }
+            """ + LOGGING + "\ninstall_nexora_shell\n"
+            result = subprocess.run(
+                ["bash", "-c", script, "test", str(src_dir)],
+                cwd=ROOT, capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("GIT clone --depth 1 --branch v0.1 https://github.com/AmanicX/nexora-shell.git", result.stdout)
+            self.assertIn("MESON compile -C", result.stdout)
+            self.assertIn("SUDO meson install -C", result.stdout)
+            self.assertIn("SUDO ln -sfn /usr/local/bin/noctalia /usr/local/bin/nexora-shell", result.stdout)
+            self.assertIn("SUDO pacman -R --noconfirm noctalia", result.stdout)
 
     def test_installed_nvidia_modules_pass_verification(self):
         with tempfile.TemporaryDirectory() as directory:
