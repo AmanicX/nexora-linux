@@ -115,6 +115,25 @@ class PackageTests(unittest.TestCase):
             self.assertIn("SUDO ln -sfn /usr/local/bin/noctalia /usr/local/bin/nexora-shell", result.stdout)
             self.assertIn("SUDO pacman -R --noconfirm noctalia", result.stdout)
 
+    def test_configure_pacman_options_adds_ilovecandy_idempotently(self):
+        with tempfile.TemporaryDirectory() as directory:
+            conf = Path(directory) / "pacman.conf"
+            conf.write_text("[options]\nHoldPkg = pacman glibc\n#Color\n\n[core]\nInclude = /etc/pacman.d/mirrorlist\n")
+            script = """
+                source modules/02-system-update.sh
+                sudo() { "$@"; }
+            """ + LOGGING + '\nconfigure_pacman_options "$1"\nconfigure_pacman_options "$1"\n'
+            result = subprocess.run(
+                ["bash", "-c", script, "test", str(conf)],
+                cwd=ROOT, capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            text = conf.read_text()
+            self.assertIn("\nColor\n", text)
+            self.assertEqual(text.splitlines().count("ILoveCandy"), 1)
+            self.assertLess(text.index("[options]"), text.index("ILoveCandy"))
+            self.assertLess(text.index("ILoveCandy"), text.index("[core]"))
+
     def test_installed_nvidia_modules_pass_verification(self):
         with tempfile.TemporaryDirectory() as directory:
             kernel = Path(directory) / "6.0-test"

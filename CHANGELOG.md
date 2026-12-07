@@ -1,5 +1,11 @@
 # Changelog
 
+## v3.0.4 — Pacman ILoveCandy option
+
+- Enable `Color` and add `ILoveCandy` under `[options]` in `/etc/pacman.conf`
+  idempotently during system setup (`modules/02-system-update.sh`), with unit
+  test coverage.
+
 ## v3.0.3 — Nexora Shell v0.2 (Greeter lock screen & Monitor display scale)
 
 - Update installer to build **Nexora Shell v0.2** (`AmanicX/nexora-shell` tag `v0.2`).

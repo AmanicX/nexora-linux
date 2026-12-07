@@ -5,6 +5,23 @@
 
 set -Eeuo pipefail
 
+configure_pacman_options() {
+    local conf="${1:-/etc/pacman.conf}"
+    [[ -f "${conf}" ]] || return 0
+    if grep -qE '^[[:space:]]*#Color[[:space:]]*$' "${conf}" 2>/dev/null; then
+        sudo sed -i -E 's/^[[:space:]]*#Color[[:space:]]*$/Color/' "${conf}"
+    fi
+    if ! grep -qE '^[[:space:]]*ILoveCandy[[:space:]]*$' "${conf}" 2>/dev/null; then
+        step_info "Enabling ILoveCandy in ${conf}..."
+        if grep -qE '^[[:space:]]*#ILoveCandy[[:space:]]*$' "${conf}" 2>/dev/null; then
+            sudo sed -i -E 's/^[[:space:]]*#ILoveCandy[[:space:]]*$/ILoveCandy/' "${conf}"
+        elif grep -qE '^\[options\][[:space:]]*$' "${conf}" 2>/dev/null; then
+            sudo sed -i '/^\[options\][[:space:]]*$/a ILoveCandy' "${conf}"
+        fi
+        step_success "ILoveCandy enabled in pacman.conf"
+    fi
+}
+
 run_system_update() {
     step_header 3 14 "System Update & Base Repositories"
 
@@ -22,13 +39,14 @@ run_system_update() {
     fi
     step_success "Internet connection verified"
 
-    # 2. Check & Enable Multilib if on Arch
+    # 2. Check & Enable Multilib and ILoveCandy if on Arch
     if [[ "${IS_ARCH_COMPATIBLE}" -eq 1 && -f /etc/pacman.conf ]]; then
         if grep -qE '^#\[multilib\][[:space:]]*$' /etc/pacman.conf 2>/dev/null; then
             step_info "Enabling multilib repository in /etc/pacman.conf..."
             sudo sed -i '/^#\[multilib\][[:space:]]*$/{s/^#//;n;s/^#//;}' /etc/pacman.conf
             step_success "Multilib repository enabled"
         fi
+        configure_pacman_options /etc/pacman.conf
     fi
 
     # 3. Synchronize Databases & Perform Full Upgrade (No Partial Upgrades)
