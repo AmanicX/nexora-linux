@@ -109,7 +109,7 @@ class PackageTests(unittest.TestCase):
                 cwd=ROOT, capture_output=True, text=True,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("GIT clone --depth 1 --branch v0.1 https://github.com/AmanicX/nexora-shell.git", result.stdout)
+            self.assertIn("GIT clone --depth 1 --branch v0.2 https://github.com/AmanicX/nexora-shell.git", result.stdout)
             self.assertIn("MESON compile -C", result.stdout)
             self.assertIn("SUDO meson install -C", result.stdout)
             self.assertIn("SUDO ln -sfn /usr/local/bin/noctalia /usr/local/bin/nexora-shell", result.stdout)

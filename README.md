@@ -1,4 +1,4 @@
-<h1 align="center">✦ Nexora v3.0.2</h1>
+<h1 align="center">✦ Nexora v3.0.3</h1>
 
 <p align="center">
   <strong>A script-based desktop setup installer transforming Arch Linux into an elegant, high-performance Wayland environment.</strong>
@@ -8,7 +8,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
   <a href="https://archlinux.org"><img src="https://img.shields.io/badge/Platform-Arch%20Linux%20%7C%20x86__64-brightgreen.svg" alt="Platform"></a>
   <a href="https://github.com/YaLixDee/niri"><img src="https://img.shields.io/badge/Compositor-Niri%2026.04-orange.svg" alt="Compositor"></a>
-  <a href="https://github.com/AmanicX/nexora-shell"><img src="https://img.shields.io/badge/Shell-Nexora%20Shell%20v0.1-purple.svg" alt="Desktop Shell"></a>
+  <a href="https://github.com/AmanicX/nexora-shell"><img src="https://img.shields.io/badge/Shell-Nexora%20Shell%20v0.2-purple.svg" alt="Desktop Shell"></a>
   <a href="https://amanicx.github.io/nexora-linux/"><img src="https://img.shields.io/badge/Website-amanicx.github.io%2Fnexora--linux-crimson.svg" alt="Official Website"></a>
 </p>
 
@@ -21,6 +21,12 @@
 ## ✦ Overview
 
 **Nexora is NOT an ISO.** It is a modular, script-based desktop setup installer.
+
+**v3.0.3 upgrades to Nexora Shell v0.2:** Adds the two-step Nexora Greeter-styled
+lock screen (with 60fps GPU blur crossfade, greeter-aligned left/right/center
+layout, side-by-side circular avatar, media player tile, and bottom-right power
+controls) and a `75%`–`200%` Display Scale slider + quick presets in the Control
+Center Monitor tab.
 
 **v3.0.2 integrates Nexora Greeter (SDDM) with Nexora Shell themes:** Trims
 `/customization greeter` to 6 presets (`Default`, `Default Left`, `Default Right`,

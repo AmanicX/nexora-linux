@@ -1,5 +1,17 @@
 # Changelog
 
+## v3.0.3 — Nexora Shell v0.2 (Greeter lock screen & Monitor display scale)
+
+- Update installer to build **Nexora Shell v0.2** (`AmanicX/nexora-shell` tag `v0.2`).
+- Two-step Nexora Greeter-styled Wayland lock screen (`ext-session-lock-v1`):
+  heavily blurred clock/date cover screen that smoothly crossfades (60fps GPU
+  blur transition + ease-in/out slide) into the avatar/password area while
+  unblurring the wallpaper; automatically matches active greeter alignment
+  (`Default`, `Default Left`/`Rei`/`Silvia`, `Default Right`/`Ken`), keeps the
+  media player card, and shows bottom-right power controls only.
+- Add Display Scale (`75%`–`200%`) slider and quick-preset buttons with smooth
+  eased scaling and automatic Control Center re-centering in the Monitor tab.
+
 ## v3.0.2 — Nexora Greeter (SDDM) live theme sync
 
 - Curate `/customization greeter` to 6 presets: `Default`, `Default Left`,
