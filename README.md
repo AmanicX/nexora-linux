@@ -1,4 +1,4 @@
-<h1 align="center">✦ Nexora v3.0.4</h1>
+<h1 align="center">✦ Nexora v3.0.5</h1>
 
 <p align="center">
   <strong>A script-based desktop setup installer transforming Arch Linux into an elegant, high-performance Wayland environment.</strong>

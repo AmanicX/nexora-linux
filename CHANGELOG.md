@@ -1,5 +1,14 @@
 # Changelog
 
+## v3.0.5 — Persistent display scale & auto-location weather
+
+- Pin installer to **Nexora Shell `v0.2.1`**, which atomically saves Monitor tab
+  display scale overrides to `~/.config/niri/outputs-scale.kdl` so scale changes
+  persist across Niri restarts and reboots.
+- Ship `configs/niri/outputs-scale.kdl` and include it from `configs/niri/config.kdl`.
+- Enable `[location] auto_locate = true` by default in `configs/noctalia/settings.toml`
+  so weather resolves and displays automatically on fresh installs.
+
 ## v3.0.4 — Pacman ILoveCandy option
 
 - Enable `Color` and add `ILoveCandy` under `[options]` in `/etc/pacman.conf`

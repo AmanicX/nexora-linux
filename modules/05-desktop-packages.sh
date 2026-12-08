@@ -71,7 +71,7 @@ install_optional_spotify() {
 
 install_nexora_shell() {
     local repo="${NEXORA_SHELL_REPO:-https://github.com/AmanicX/nexora-shell.git}"
-    local ref="${NEXORA_SHELL_REF:-v0.2}"
+    local ref="${NEXORA_SHELL_REF:-v0.2.1}"
     local build_root="${NEXORA_SHELL_SRC_DIR:-${HOME}/.cache/nexora-shell-src}"
     local build_deps=(
         meson ninja pkgconf wayland-protocols

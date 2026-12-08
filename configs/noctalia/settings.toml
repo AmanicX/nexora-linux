@@ -24,6 +24,9 @@ warning_threshold = 20
 [hot_corners]
 enabled = false
 
+[location]
+auto_locate = true
+
 [lockscreen_widgets]
 enabled = false
 schema_version = 2

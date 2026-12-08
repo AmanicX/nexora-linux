@@ -166,3 +166,4 @@ debug {
 include "noctalia.kdl"
 
 include "kitty-appearance.kdl"
+include "outputs-scale.kdl"
