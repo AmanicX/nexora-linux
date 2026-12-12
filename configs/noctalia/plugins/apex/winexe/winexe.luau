@@ -11,7 +11,7 @@ function onQuery(text)
   if mode == "add" then
     launcher.setResults(text, {{
       id = "add", title = "Add Windows app",
-      subtitle = "Choose an .exe and test it with Wine first",
+      subtitle = "Choose an .exe and test it with Wine or Proton first",
       glyph = "brand-windows",
     }})
     return
@@ -45,7 +45,7 @@ function onQuery(text)
       local key = "remove:" .. index
       pending[key] = { id = row.id, name = row.name }
       table.insert(display, { id = key, title = row.name,
-        subtitle = "Remove launcher (keeps .exe and Wine data)", glyph = "trash" })
+        subtitle = "Remove launcher (keeps .exe and shared save data)", glyph = "trash" })
     end
     if #display == 0 then
       display[1] = { id = "empty", title = "No /winexe apps found", glyph = "search" }

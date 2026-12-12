@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Explicit test-and-confirm workflow for Windows app launcher creation."""
+"""Explicit test-and-confirm workflow for Windows app launcher creation (Wine + standalone Proton)."""
 
 import sys
 import threading
-import uuid
 
 import gi
 
@@ -19,6 +18,11 @@ class Window:
         self.app = app
         self.exe = None
         self.wine = backend.detect_wine()
+        self.proton = backend.detect_proton()
+        self.runner_mode = "auto"  # "auto" | "wine" | "proton"
+        self.recommended_kind = "wine"
+        self.recommended_reason = ""
+        self.existing_entry = None
         self.prefix = None
         self.busy = False
         self.tested = False
@@ -26,8 +30,8 @@ class Window:
         self.window = Gtk.ApplicationWindow(application=app, title="Add Windows app")
         app.hold()
         self.window.connect("destroy", lambda *_: app.release())
-        self.window.set_default_size(520, 330)
-        self.window.set_resizable(False)
+        self.window.set_default_size(560, 440)
+        self.window.set_resizable(True)
         self.window.add_css_class("nexora-winexe")
         css = Gtk.CssProvider()
         if len(accent) == 7 and accent.startswith("#"):
@@ -44,7 +48,7 @@ class Window:
             except ValueError:
                 pass
         header = Gtk.HeaderBar()
-        header.set_title_widget(Gtk.Label(label="Windows app · Wine"))
+        header.set_title_widget(Gtk.Label(label="Windows app · Wine & Proton"))
         self.window.set_titlebar(header)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         for edge in ("top", "bottom", "start", "end"):
@@ -55,7 +59,7 @@ class Window:
             identifier, name = removal
             self.status = Gtk.Label(
                 label=f"Remove the launcher for {name}?\n"
-                      "The original .exe and Wine prefix (including saved data) will be kept.",
+                      "The original .exe and prefix (including saved data) will be kept.",
                 xalign=0, wrap=True,
             )
             box.append(self.status)
@@ -75,13 +79,32 @@ class Window:
         row.append(self.choose)
         box.append(row)
 
+        runner_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        runner_row.append(Gtk.Label(label="Runner:", xalign=0))
+        self.runner_buttons = {}
+        first_btn = None
+        for mode, label in (("auto", "Auto"), ("wine", "Wine"), ("proton", "Proton")):
+            btn = Gtk.ToggleButton(label=label)
+            if first_btn is None:
+                first_btn = btn
+                btn.set_active(True)
+            else:
+                btn.set_group(first_btn)
+            btn.connect("toggled", self.on_runner_toggled, mode)
+            runner_row.append(btn)
+            self.runner_buttons[mode] = btn
+        self.runner_hint = Gtk.Label(label="", xalign=0, ellipsize=3)
+        self.runner_hint.set_hexpand(True)
+        runner_row.append(self.runner_hint)
+        box.append(runner_row)
+
         self.status = Gtk.Label(label="", xalign=0, wrap=True)
         box.append(self.status)
-        self.setup = Gtk.Button(label="Install Wine (requires authentication)")
+        self.setup = Gtk.Button(label="Install runner (requires authentication)")
         self.setup.connect("clicked", self.install)
         box.append(self.setup)
 
-        self.test = Gtk.Button(label="Test-run with Wine")
+        self.test = Gtk.Button(label="Test-run")
         self.test.connect("clicked", self.start_test)
         box.append(self.test)
         self.success = Gtk.CheckButton(label="I tested the app and it worked fully")
@@ -106,23 +129,81 @@ class Window:
         self.update()
         self.window.present()
 
+    def active_runner_kind(self):
+        mode = getattr(self, "runner_mode", "wine")
+        return getattr(self, "recommended_kind", "wine") if mode == "auto" else mode
+
+    def active_runner_path(self):
+        return getattr(self, "proton", None) if self.active_runner_kind() == "proton" else getattr(self, "wine", None)
+
+    def on_runner_toggled(self, button, mode):
+        if not button.get_active() or self.runner_mode == mode:
+            return
+        self.runner_mode = mode
+        self.tested = False
+        self.confirmed = False
+        self.success.set_active(False)
+        self.update()
+
     def update(self):
-        self.setup.set_visible(not self.wine and backend.is_arch())
+        kind = self.active_runner_kind()
+        runner = self.active_runner_path()
+        label_kind = "Proton" if kind == "proton" else "Wine"
+        self.setup.set_label(
+            "Install Standalone Proton (umu-launcher)"
+            if kind == "proton" else "Install Wine (requires authentication)"
+        )
+        self.test.set_label(f"Test-run with {label_kind}")
+        self.setup.set_visible(not runner and backend.is_arch())
         self.choose.set_sensitive(not self.busy)
         self.setup.set_sensitive(not self.busy)
-        self.test.set_sensitive(bool(self.exe and self.wine and not self.busy))
+        for btn in self.runner_buttons.values():
+            btn.set_sensitive(not self.busy)
+        self.test.set_sensitive(bool(self.exe and runner and not self.busy))
         self.success.set_sensitive(self.tested and not self.busy)
         editable = self.confirmed and not self.busy
         self.name.set_sensitive(editable)
         self.icon.set_sensitive(editable)
+        self.save.set_label("Update app launcher" if getattr(self, "existing_entry", None) else "Create app launcher")
         self.save.set_sensitive(editable and bool(self.name.get_text().strip()))
-        if not self.wine and not self.busy:
-            self.status.set_label(
-                "Wine not found. Approve installation below to continue."
-                if backend.is_arch() else "Wine not found. Install Wine for this system, then reopen /winexe."
-            )
-        elif self.wine and not self.exe and not self.busy:
-            self.status.set_label(f"Using Wine: {self.wine}")
+
+        if self.runner_mode == "auto" and self.recommended_reason:
+            self.runner_hint.set_label(f"→ {label_kind}")
+        else:
+            self.runner_hint.set_label("")
+
+        if not runner and not self.busy:
+            if kind == "proton":
+                self.status.set_label(
+                    "Standalone Proton (umu-launcher) not found. Approve installation below to continue."
+                    if backend.is_arch() else "umu-run not found. Install umu-launcher, then reopen."
+                )
+            else:
+                self.status.set_label(
+                    "Wine not found. Approve installation below to continue."
+                    if backend.is_arch() else "Wine not found. Install Wine for this system, then reopen."
+                )
+        elif runner and not self.exe and not self.busy:
+            self.status.set_label(f"Using {label_kind}: {runner}")
+        elif self.exe and self.recommended_reason and not self.tested and not self.busy:
+            prefix_note = "Auto: " if self.runner_mode == "auto" else f"Manual ({label_kind}): "
+            existing = getattr(self, "existing_entry", None)
+            rt_note = ""
+            if kind == "proton" and runner:
+                rt = backend.proton_runtime_status()
+                if not rt["ready"]:
+                    rt_note = (
+                        f" Proton runtime is not installed yet (~{rt['estimated_mb']} MB one-time download; "
+                        "Test-run will open the download screen)."
+                    )
+            if existing:
+                old_kind = "Proton" if existing.get("runner_kind") == "proton" else "Wine"
+                self.status.set_label(
+                    f"Existing launcher ({old_kind}) — saves stay shared when switching runners. "
+                    f"{prefix_note}{self.recommended_reason}.{rt_note}"
+                )
+            else:
+                self.status.set_label(f"{prefix_note}{self.recommended_reason}.{rt_note}")
 
     def work(self, action, done):
         self.busy = True
@@ -149,11 +230,15 @@ class Window:
                 self.status.set_label(str(exc))
                 return
             self.exe = exe
-            self.prefix = backend.app_home() / "prefixes" / uuid.uuid4().hex
+            self.recommended_kind, self.recommended_reason = backend.recommend_runner(exe)
+            self.existing_entry = backend.find_existing_for_exe(exe)
+            self.prefix = backend.prefix_for_exe(exe)
             self.tested = False
             self.confirmed = False
             self.success.set_active(False)
-            self.name.set_text(backend.suggested_name(exe))
+            self.name.set_text(
+                self.existing_entry["name"] if self.existing_entry else backend.suggested_name(exe)
+            )
             self.path_label.set_label(str(exe))
             self.update()
 
@@ -169,41 +254,194 @@ class Window:
         portal_chooser.choose_file("Choose PNG icon", ["*.png", "*.PNG"], selected)
 
     def install(self, *_):
+        kind = self.active_runner_kind()
+        pkg = "umu-launcher" if kind == "proton" else "wine"
+        title = "Install Standalone Proton (umu-launcher)?" if kind == "proton" else "Install system Wine?"
         dialog = Gtk.AlertDialog(
-            message="Install system Wine?",
-            detail="This runs pkexec pacman -S --needed wine. Your password may be requested. No package is installed without your approval.",
+            message=title,
+            detail=f"This runs pkexec pacman -S --needed {pkg}. Your password may be requested. No package is installed without your approval.",
             buttons=["Cancel", "Install"],
             cancel_button=0, default_button=0,
         )
-        dialog.choose(self.window, None, self.install_choice)
+        dialog.choose(self.window, None, lambda d, r: self.install_choice(d, r, kind))
 
-    def install_choice(self, dialog, result):
+    def install_choice(self, dialog, result, kind):
         try:
             accepted = dialog.choose_finish(result) == 1
         except GLib.Error:
             return
         if not accepted:
             return
-        self.status.set_label("Installing Wine…")
+        self.status.set_label("Installing Standalone Proton…" if kind == "proton" else "Installing Wine…")
 
-        def done(wine, error):
+        def done(runner, error):
             self.busy = False
-            self.wine = wine
+            if kind == "proton":
+                self.proton = runner
+            else:
+                self.wine = runner
             self.update()
-            self.status.set_label(error or f"Wine ready: {wine}")
+            self.status.set_label(error or f"{'Proton' if kind == 'proton' else 'Wine'} ready: {runner}")
 
-        self.work(backend.install_wine, done)
+        self.work(backend.install_proton if kind == "proton" else backend.install_wine, done)
 
     def start_test(self, *_):
         self.tested = False
         self.confirmed = False
         self.success.set_active(False)
-        self.status.set_label("Preparing a separate Wine prefix; first run may take a while…")
-        wine, prefix, exe = self.wine, self.prefix, self.exe
+        kind = self.active_runner_kind()
+        runner = self.active_runner_path()
+        if kind == "proton":
+            rt = backend.proton_runtime_status()
+            if not rt["ready"]:
+                self.open_proton_setup_popup(rt, runner)
+                return
+        self._launch_test_run(kind, runner)
+
+    def open_proton_setup_popup(self, rt_status, runner):
+        popup = Gtk.Window(
+            transient_for=self.window,
+            modal=True,
+            title="First-Time Proton Setup",
+        )
+        popup.set_default_size(500, 300)
+        popup.set_resizable(True)
+        popup.add_css_class("nexora-winexe")
+
+        header = Gtk.HeaderBar()
+        header.set_title_widget(Gtk.Label(label="First-Time Proton Setup"))
+        popup.set_titlebar(header)
+
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        for edge in ("top", "bottom", "start", "end"):
+            getattr(box, f"set_margin_{edge}")(20)
+        popup.set_child(box)
+
+        missing_lines = "\n".join(f"• {item}" for item in rt_status["missing"])
+        headline = Gtk.Label(
+            label="Standalone Proton runtime is not installed yet.",
+            xalign=0, wrap=True,
+        )
+        box.append(headline)
+
+        info = Gtk.Label(
+            label=(
+                f"First-time setup needs to download:\n{missing_lines}\n\n"
+                f"One-time download (~{rt_status['estimated_mb']} MB total). "
+                "Usually takes 1–3 minutes depending on your internet speed."
+            ),
+            xalign=0, wrap=True,
+        )
+        box.append(info)
+
+        stage_label = Gtk.Label(label="", xalign=0, wrap=True)
+        stage_label.set_visible(False)
+        box.append(stage_label)
+
+        progress = Gtk.ProgressBar()
+        progress.set_show_text(True)
+        progress.set_visible(False)
+        box.append(progress)
+
+        eta_label = Gtk.Label(label="", xalign=0, wrap=True)
+        eta_label.set_visible(False)
+        box.append(eta_label)
+
+        btn_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        btn_row.set_halign(Gtk.Align.END)
+        cancel_btn = Gtk.Button(label="Cancel")
+        download_btn = Gtk.Button(label="Download & Continue")
+        download_btn.add_css_class("suggested-action")
+        btn_row.append(cancel_btn)
+        btn_row.append(download_btn)
+        box.append(btn_row)
+
+        cancel_event = threading.Event()
+        downloading = {"active": False, "closed": False}
+
+        def on_cancel(*_):
+            if downloading["active"]:
+                cancel_event.set()
+                cancel_btn.set_sensitive(False)
+                eta_label.set_label("Cancelling download…")
+            else:
+                downloading["closed"] = True
+                popup.close()
+
+        def on_close_request(*_):
+            downloading["closed"] = True
+            if downloading["active"]:
+                cancel_event.set()
+            return False
+
+        def on_progress(stage, detail, fraction):
+            def apply_ui():
+                if downloading["closed"]:
+                    return False
+                stage_label.set_label(stage)
+                eta_label.set_label(detail)
+                if fraction is None:
+                    progress.pulse()
+                    progress.set_text("Working…")
+                else:
+                    progress.set_fraction(max(0.0, min(1.0, fraction)))
+                    progress.set_text(f"{int(round(fraction * 100))}%")
+                return False
+
+            GLib.idle_add(apply_ui)
+
+        def on_download(*_):
+            downloading["active"] = True
+            self.busy = True
+            self.update()
+            download_btn.set_visible(False)
+            stage_label.set_visible(True)
+            progress.set_visible(True)
+            eta_label.set_visible(True)
+            stage_label.set_label("Starting first-time Proton download…")
+            eta_label.set_label("Preparing download…")
+
+            def worker():
+                try:
+                    backend.setup_proton_runtime(
+                        runner, self.prefix, on_progress=on_progress, cancel_event=cancel_event
+                    )
+                    err = None
+                except Exception as exc:
+                    err = str(exc)
+                GLib.idle_add(finish, err)
+
+            def finish(err):
+                downloading["active"] = False
+                downloading["closed"] = True
+                self.busy = False
+                if err:
+                    self.update()
+                    self.status.set_label(f"Proton setup interrupted: {err}")
+                    popup.close()
+                else:
+                    popup.close()
+                    self._launch_test_run("proton", runner)
+                return False
+
+            threading.Thread(target=worker, daemon=True).start()
+
+        cancel_btn.connect("clicked", on_cancel)
+        download_btn.connect("clicked", on_download)
+        popup.connect("close-request", on_close_request)
+        popup.present()
+
+    def _launch_test_run(self, kind, runner):
+        prefix, exe = self.prefix, self.exe
+        self.status.set_label(
+            "Starting app with standalone Proton…"
+            if kind == "proton" else
+            "Preparing a separate Wine prefix; first run may take a while…"
+        )
 
         def action():
-            backend.prepare_prefix(wine, prefix)
-            return backend.start_exe(wine, prefix, exe)
+            backend.prepare_prefix(runner, prefix, runner_kind=kind)
+            return backend.start_exe(runner, prefix, exe, runner_kind=kind)
 
         def done(process, error):
             self.busy = False
@@ -237,10 +475,12 @@ class Window:
         self.update()
 
     def create(self, *_):
-        if not (self.tested and self.confirmed and self.exe and self.wine):
+        kind = self.active_runner_kind()
+        runner = self.active_runner_path()
+        if not (self.tested and self.confirmed and self.exe and runner):
             return
         self.status.set_label("Creating desktop entry…")
-        exe, wine, prefix = self.exe, self.wine, self.prefix
+        exe, prefix = self.exe, self.prefix
         name, icon = self.name.get_text(), self.icon.get_text().strip()
 
         def done(entry, error):
@@ -251,7 +491,22 @@ class Window:
             else:
                 self.window.close()
 
-        self.work(lambda: backend.save(exe, wine, prefix, name, icon), done)
+        existing = getattr(self, "existing_entry", None)
+        existing_id = existing["id"] if existing and not existing.get("legacy") else None
+        legacy_id = f"legacy:{existing['id']}" if existing and existing.get("legacy") else None
+
+        def save_action():
+            entry = backend.save(
+                exe, runner, prefix, name, icon, runner_kind=kind, existing_id=existing_id
+            )
+            if legacy_id:
+                try:
+                    backend.remove(legacy_id)
+                except ValueError:
+                    pass
+            return entry
+
+        self.work(save_action, done)
 
     def remove_launcher(self, _button, identifier):
         self.remove_button.set_sensitive(False)
@@ -261,14 +516,14 @@ class Window:
             try:
                 backend.remove(identifier)
                 error = None
-            except (OSError, ValueError) as exc:
+            except Exception as exc:
                 error = str(exc)
             GLib.idle_add(done, error)
 
         def done(error):
             if error:
-                self.status.set_label(f"Could not remove launcher: {error}")
                 self.remove_button.set_sensitive(True)
+                self.status.set_label(f"Could not remove launcher: {error}")
             else:
                 self.window.close()
 
@@ -276,16 +531,14 @@ class Window:
 
 
 def main():
-    removal = None
-    if len(sys.argv) == 5 and sys.argv[2] == "remove":
-        removal = (sys.argv[3], sys.argv[4])
-    elif len(sys.argv) != 2:
-        raise SystemExit("Usage: window.py accent [remove id name]")
+    accent = sys.argv[1] if len(sys.argv) > 1 else ""
+    removal = (
+        (sys.argv[3], sys.argv[4])
+        if len(sys.argv) == 5 and sys.argv[2] in ("remove", "--remove")
+        else None
+    )
     app = Gtk.Application(application_id="dev.apex.NoctaliaWinexe", flags=Gio.ApplicationFlags.NON_UNIQUE)
-    windows = []
-    app.connect("activate", lambda instance: windows.append(
-        Window(instance, sys.argv[1], removal)
-    ))
+    app.connect("activate", lambda application: Window(application, accent, removal))
     app.run([])
 
 

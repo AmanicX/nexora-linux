@@ -69,6 +69,65 @@ install_optional_spotify() {
     step_success "Spotify installed"
 }
 
+install_optional_winexe_runners() {
+    local mode="${OPT_WINDOWS_RUNNERS:-}"
+    local repo_root="${SCRIPT_DIR:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." 2>/dev/null && pwd -P)}"
+    local backend_py="${repo_root}/configs/noctalia/plugins/apex/winexe/backend.py"
+
+    if [[ -z "${mode}" ]]; then
+        if [[ "${OPT_NON_INTERACTIVE:-0}" == "1" ]]; then
+            mode="now"
+        else
+            printf "\n  Windows app runners (Wine + standalone Proton via umu-launcher):\n"
+            printf "    1) Install now (installs wine, umu-launcher, and downloads ~700 MB GE-Proton + Steam Linux Runtime)\n"
+            printf "    2) Install later (on-demand when you first use /packager install winexe)\n"
+            local choice="1"
+            printf "  Selection [1-2, default 1]: "
+            if [[ -r /dev/tty ]]; then
+                read -r choice </dev/tty || choice="1"
+            fi
+            case "${choice}" in
+                2|later|n|N|no|NO) mode="later" ;;
+                *) mode="now" ;;
+            esac
+        fi
+    fi
+
+    if [[ "${mode}" == "later" ]]; then
+        step_info "Windows app runners deferred — you can install Wine or Proton anytime from /packager install winexe."
+        return 0
+    fi
+
+    local runner_pkgs=()
+    local has_umu_repo=0
+    local pkg
+    for pkg in wine umu-launcher; do
+        if pacman -Si "${pkg}" >/dev/null 2>&1; then
+            runner_pkgs+=("${pkg}")
+            [[ "${pkg}" == "umu-launcher" ]] && has_umu_repo=1
+        fi
+    done
+    if [[ ${#runner_pkgs[@]} -gt 0 ]]; then
+        step_info "Installing Windows app runners via pacman: ${runner_pkgs[*]}..."
+        sudo pacman -S --needed --noconfirm "${runner_pkgs[@]}"
+    fi
+    if [[ "${has_umu_repo}" -eq 0 ]] && ! command -v umu-run >/dev/null 2>&1 && [[ -n "${AUR_HELPER:-}" ]]; then
+        step_info "Installing umu-launcher via ${AUR_HELPER}..."
+        "${AUR_HELPER}" -S --needed --noconfirm umu-launcher
+    fi
+
+    if command -v umu-run >/dev/null 2>&1 && [[ -f "${backend_py}" ]]; then
+        step_info "Setting up standalone Proton runtime (GE-Proton + Steam Linux Runtime, ~700 MB one-time download)..."
+        if python3 "${backend_py}" --setup-proton; then
+            step_success "Wine and standalone Proton runtime are ready"
+        else
+            step_warn "Proton runtime download did not finish; partial progress is cached and will resume on first Proton launch."
+        fi
+    else
+        step_warn "umu-run not available after install; standalone Proton can still be set up later via /packager install winexe."
+    fi
+}
+
 install_nexora_shell() {
     local repo="${NEXORA_SHELL_REPO:-https://github.com/AmanicX/nexora-shell.git}"
     local ref="${NEXORA_SHELL_REF:-v0.2.1}"
@@ -271,6 +330,7 @@ run_desktop_packages() {
     fi
 
     install_nexora_shell
+    install_optional_winexe_runners
     install_optional_spotify
     step_success "All desktop packages and dependencies are installed"
 }

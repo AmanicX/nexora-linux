@@ -1,4 +1,4 @@
-<h1 align="center">✦ Nexora v3.0.5</h1>
+<h1 align="center">✦ Nexora v3.0.6</h1>
 
 <p align="center">
   <strong>A script-based desktop setup installer transforming Arch Linux into an elegant, high-performance Wayland environment.</strong>
@@ -21,6 +21,19 @@
 ## ✦ Overview
 
 **Nexora is NOT an ISO.** It is a modular, script-based desktop setup installer.
+
+**v3.0.6 adds Standalone Proton alongside Wine with auto-detection & shared saves:**
+`/packager install winexe` now supports **Wine** (lightweight Windows utilities) and
+**Standalone Proton** (`umu-launcher` / `umu-run` + `GE-Proton`, no Steam required)
+for DirectX/3D/game-engine apps, with automatic runner recommendation and manual
+`Auto / Wine / Proton` switching. Switching an app between Wine and Proton keeps
+system prefixes isolated while sharing `AppData`, `Documents`, `Saved Games`, and
+`Public/Documents` via a single per-app `shared-data/` folder and replacing the
+existing shortcut in place. First-time Proton setup shows a native progress & ETA
+popup (downloading `GE-Proton` directly from GitHub releases with SHA512
+verification and HTTP `Range` resume, avoiding GitHub API rate limits), and the
+main installer now offers an **Install now or later** option for Wine + Proton
+(`--with-windows-runners` / `--skip-windows-runners`).
 
 **v3.0.3 upgrades to Nexora Shell v0.2:** Adds the two-step Nexora Greeter-styled
 lock screen (with 60fps GPU blur crossfade, greeter-aligned left/right/center
@@ -163,7 +176,7 @@ The optional Eva AI Studio app is unchanged.
 - **Web apps:** `/packager install` launches sites with the user's default browser. Chromium-family browsers use `--app` mode; other browsers open the URL normally. Browser sessions, sign-ins, and extensions remain in that browser's profile. Chromium app windows may display a browser title bar; there is no general frameless tiled-window switch. Previously managed shortcuts are backed up as `.desktop.browser-backup` when migrated.
 - **Control Center:** Unified panel for Wi-Fi, Bluetooth, Audio sinks, Night Light, Caffeine, and power modes.
 - **Material You / Community Themes:** Oasis Abyss is the default community palette; wallpaper-derived colors remain available in Noctalia Settings.
-- **Launcher package manager:** `/packager` offers Install (official, AUR, terminal, web, and Windows apps) and Remove (packages, terminal, web, and Windows apps). Use `/packager install winexe` to test an `.exe` in its own Wine prefix and confirm before creating a launcher; `/packager remove winexe` removes only managed shortcuts, leaving executables and Wine data untouched. Package removal uses `pacman -Rns`; AUR installs via `paru` or `yay` automatically accept prompts and **skip PKGBUILD review**, so only install packages you trust. Web apps use the default browser. Reinstall the plugins with `bin/nexora-noctalia-package-manager-install`.
+- **Launcher package manager:** `/packager` offers Install (official, AUR, terminal, web, and Windows apps) and Remove (packages, terminal, web, and Windows apps). Use `/packager install winexe` to auto-detect Wine (lightweight apps) or Standalone Proton via `umu-launcher` (DirectX/3D/games, no Steam required), test an `.exe` with shared save data across runners, and confirm before creating or updating a launcher; `/packager remove winexe` removes only managed shortcuts, leaving executables and saved data untouched. Package removal uses `pacman -Rns`; AUR installs via `paru` or `yay` automatically accept prompts and **skip PKGBUILD review**, so only install packages you trust. Web apps use the default browser. Reinstall the plugins with `bin/nexora-noctalia-package-manager-install`.
 - **Customization:** `/customization greeter` previews and selects SilentSDDM presets. `/customization terminal preview` lists the installed [Oh My Posh themes](https://github.com/JanDeDobbeleer/oh-my-posh/tree/main/themes) and renders each prompt in Kitty without applying it; `/customization terminal select` opens a Preview/Apply confirmation. Apply changes the prompt in **new Zsh sessions** only. It requires Nexora's managed Zsh prompt block; the provider installer upgrades that exact block when present and never replaces an unrelated `~/.zshrc`. For a custom Zsh configuration, add `oh-my-posh init zsh --config "$HOME/.config/ohmyposh/current.omp.json"` yourself. Install the `oh-my-posh` package to obtain the bundled theme collection.
 
 ### 3. Native Keybind Cheatsheet & Live Editor

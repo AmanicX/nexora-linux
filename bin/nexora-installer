@@ -14,6 +14,7 @@ export OPT_NON_INTERACTIVE=0
 export OPT_SKIP_UPDATE=0
 export OPT_SKIP_BACKUP=0
 export OPT_ALL_WALLPAPERS=0
+export OPT_WINDOWS_RUNNERS=""
 
 usage() {
     cat << 'HELP'
@@ -28,8 +29,10 @@ Options:
   -y, --yes          Non-interactive mode (use recommended defaults for all prompts)
   --skip-update      Skip system update (pacman -Syu)
   --skip-backup      Skip configuration backup step
-  --all-wallpapers   Download and install the full wallpaper collection
-  -h, --help         Display this help message and exit
+  --all-wallpapers       Download and install the full wallpaper collection
+  --with-windows-runners Install Wine + standalone Proton and download the Proton runtime during setup
+  --skip-windows-runners Skip Wine + Proton setup now (install on-demand later via /packager install winexe)
+  -h, --help             Display this help message and exit
 
 Description:
   Transforms a base Arch Linux installation into the Nexora
@@ -56,6 +59,14 @@ while [[ $# -gt 0 ]]; do
             ;;
         --all-wallpapers)
             export OPT_ALL_WALLPAPERS=1
+            shift
+            ;;
+        --with-windows-runners)
+            export OPT_WINDOWS_RUNNERS="now"
+            shift
+            ;;
+        --skip-windows-runners)
+            export OPT_WINDOWS_RUNNERS="later"
             shift
             ;;
         -h|--help)

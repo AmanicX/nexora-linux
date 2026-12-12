@@ -15,6 +15,38 @@ step_error() { echo "$*" >&2; }
 
 
 class PackageTests(unittest.TestCase):
+    def test_winexe_runners_supports_install_now_and_install_later(self):
+        base = """
+            source modules/05-desktop-packages.sh
+            AUR_HELPER=aur_helper
+            pacman() { [[ "$1" == -Si ]]; }
+            sudo() { echo "PACMAN $*"; }
+            aur_helper() { echo "AUR $*"; }
+            python3() { echo "PYTHON $*"; }
+            command() {
+                if [[ "$1" == -v && "$2" == umu-run ]]; then
+                    echo /usr/bin/umu-run
+                    return 0
+                fi
+                builtin command "$@"
+            }
+        """ + LOGGING
+        later = subprocess.run(
+            ["bash", "-c", base + "\nOPT_WINDOWS_RUNNERS=later install_optional_winexe_runners\n"],
+            cwd=ROOT, capture_output=True, text=True,
+        )
+        self.assertEqual(later.returncode, 0, later.stderr)
+        self.assertNotIn("PACMAN ", later.stdout)
+        self.assertNotIn("PYTHON ", later.stdout)
+
+        now = subprocess.run(
+            ["bash", "-c", base + "\nOPT_WINDOWS_RUNNERS=now install_optional_winexe_runners\n"],
+            cwd=ROOT, capture_output=True, text=True,
+        )
+        self.assertEqual(now.returncode, 0, now.stderr)
+        self.assertIn("PACMAN pacman -S --needed --noconfirm wine umu-launcher", now.stdout)
+        self.assertIn("--setup-proton", now.stdout)
+
     def test_spotify_is_opt_in_and_uses_aur_if_not_in_repos(self):
         base = """
             source modules/05-desktop-packages.sh
@@ -46,6 +78,7 @@ class PackageTests(unittest.TestCase):
             nvidia_kernel_headers() { echo linux-fixture-headers; }
             verify_nvidia_modules() { echo MODULE_BUILD_CHECKED; }
             install_nexora_shell() { echo NEXORA_SHELL_INSTALLED; }
+            install_optional_winexe_runners() { :; }
         """ + LOGGING + "\nrun_desktop_packages\n"
         result = subprocess.run(["bash", "-c", script], cwd=ROOT, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -61,6 +94,7 @@ class PackageTests(unittest.TestCase):
             sudo() { echo "INSTALL $*"; }
             verify_nvidia_modules() { echo UNEXPECTED_DRIVER_CHECK; return 1; }
             install_nexora_shell() { :; }
+            install_optional_winexe_runners() { :; }
         """ + LOGGING + "\nrun_desktop_packages\n"
         result = subprocess.run(["bash", "-c", script], cwd=ROOT, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -81,6 +115,7 @@ class PackageTests(unittest.TestCase):
             sudo() { echo "PACMAN $*"; }
             aur_helper() { echo "AUR $*"; }
             install_nexora_shell() { :; }
+            install_optional_winexe_runners() { :; }
         """ + LOGGING + "\nrun_desktop_packages\n"
         result = subprocess.run(["bash", "-c", script], cwd=ROOT, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)

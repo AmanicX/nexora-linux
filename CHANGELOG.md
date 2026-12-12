@@ -1,5 +1,28 @@
 # Changelog
 
+## v3.0.6 — Standalone Proton (umu-launcher), auto-detection & shared saves
+
+- Add **Standalone Proton** (`umu-launcher` / `umu-run` + `GE-Proton`, no Steam
+  required) alongside **Wine** in `/packager install winexe` with automatic
+  runner recommendation (`Auto / Wine / Proton` toggle): recommends Wine for
+  lightweight utilities and Proton for DirectX/Vulkan/3D/game-engine apps.
+- Keep Wine and Proton system prefixes isolated while linking `AppData`,
+  `Documents`, `Saved Games`, and `Public/Documents` to a single per-app
+  `shared-data/` store so saves stay intact and shared when switching runners;
+  re-selecting an existing app updates its shortcut in place (including cleanly
+  replacing legacy `eva-winexe` shortcuts).
+- Add a native **First-Time Proton Setup** popup explaining missing components
+  and showing live download progress, speed, and ETA; download `GE-Proton`
+  directly via GitHub release redirects (bypassing `api.github.com` rate
+  limits) with SHA512 verification and HTTP `Range` resume, and handle
+  `umu-run createprefix` cleanly.
+- Add an optional **Install now or later** prompt for Wine + standalone Proton
+  during first-time Nexora setup (`modules/05-desktop-packages.sh`, plus
+  `--with-windows-runners` / `--skip-windows-runners` in `bin/nexora-installer`
+  and `--setup-proton` CLI mode in `winexe/backend.py`).
+- Fix `winexe/window.py` removal argument handling (`remove` / `--remove`) and
+  make the popups resizable so wrapped status messages never clip buttons.
+
 ## v3.0.5 — Persistent display scale & auto-location weather
 
 - Pin installer to **Nexora Shell `v0.2.1`**, which atomically saves Monitor tab
