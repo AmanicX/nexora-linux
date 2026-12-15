@@ -1,4 +1,4 @@
-<h1 align="center">✦ Nexora v3.0.6</h1>
+<h1 align="center">✦ Nexora v3.0.7</h1>
 
 <p align="center">
   <strong>A script-based desktop setup installer transforming Arch Linux into an elegant, high-performance Wayland environment.</strong>
@@ -21,6 +21,15 @@
 ## ✦ Overview
 
 **Nexora is NOT an ISO.** It is a modular, script-based desktop setup installer.
+
+**v3.0.7 redesigns the Keybind Cheatsheet with live Nexora Shell color theme sync:**
+The Quickshell keybind cheatsheet (`Super + Shift + /`) now automatically syncs its
+full color palette (community, built-in, wallpaper Material You, and custom themes
+in both dark and light mode) live with Nexora Shell. Features a redesigned translucent
+two-pane command-palette layout that showcases Niri's frosted glass blur, a vertical
+category rail with Nerd Font icons and live match counts, tactile beveled keycaps
+with accent-tinted modifiers, keyboard category cycling (`Tab`/`Shift+Tab`), and
+floating frosted key-capture and conflict-resolution modals.
 
 **v3.0.6 adds Standalone Proton alongside Wine with auto-detection & shared saves:**
 `/packager install winexe` now supports **Wine** (lightweight Windows utilities) and
@@ -185,8 +194,9 @@ The optional Eva AI Studio app is unchanged.
 </p>
 
 - **Shortcut:** Press `Super + Shift + /` anytime to toggle the cheatsheet overlay.
-- **Search:** Instant fuzzy filtering by key name, category, or command.
-- **Interactive Editing:** Click "Edit", press your desired shortcut on your keyboard, resolve conflicts (Replace or Swap), and apply changes live. The editor runs `niri validate` in a sandbox before saving to `~/.config/niri/keybinds.kdl`, automatically rolling back on error.
+- **Live Theme Sync:** Automatically mirrors your active Nexora Shell palette (community, built-in, wallpaper Material You, or custom, dark or light mode) with smooth color transitions and translucent glass surfaces.
+- **Two-Pane Navigation & Search:** Spotlight search bar with live match counters, a vertical category sidebar with per-category counts (`Tab` / `Shift+Tab` to cycle), and tactile 3D-beveled keycaps.
+- **Interactive Editing:** Click any shortcut or press `Enter`, capture your new combination with compositor shortcuts safely inhibited, resolve conflicts (Replace or Swap) in a theme-synced modal, and apply changes live. The editor runs `niri validate` in a sandbox before saving to `~/.config/niri/keybinds.kdl`, automatically rolling back on error.
 
 ### 4. Restricted Wallpaper Synchronization
 - The user-session watcher detects wallpaper changes made through Noctalia.

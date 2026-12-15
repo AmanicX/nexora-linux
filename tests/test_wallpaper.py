@@ -61,11 +61,13 @@ class WallpaperTests(unittest.TestCase):
                 self.assertEqual(self.api["sync_all"](wallpaper.name), 1)
 
     def test_optional_absent_backends_are_skipped(self):
-        with tempfile.NamedTemporaryFile() as wallpaper:
+        with tempfile.NamedTemporaryFile() as wallpaper, tempfile.TemporaryDirectory() as missing_dir:
             self.globals["sync_sddm"] = lambda _: (None, "not configured")
             self.globals["sync_grub"] = lambda _: (None, "not configured")
-            with patch.dict(self.globals, {"sync_avatar": lambda: (None, "not configured")}), \
-                 patch("sys.stdout", new=io.StringIO()):
+            with patch.dict(self.globals, {
+                "sync_avatar": lambda: (None, "not configured"),
+                "KEYBINDS_DIR": missing_dir,
+            }), patch("sys.stdout", new=io.StringIO()):
                 self.assertEqual(self.api["sync_all"](wallpaper.name), 0)
 
     def test_privileged_sync_passes_bytes_not_source_paths(self):

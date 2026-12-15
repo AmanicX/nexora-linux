@@ -16,6 +16,10 @@ if [[ -n "${GENERATOR:-}" ]]; then
     "$GENERATOR" >/dev/null 2>&1 || true
 fi
 
+if [[ -f "${HOME}/.config/quickshell/keybinds/theme_sync.py" ]]; then
+    python3 "${HOME}/.config/quickshell/keybinds/theme_sync.py" >/dev/null 2>&1 || true
+fi
+
 if command -v qs >/dev/null 2>&1; then
     exec qs -c keybinds -d
 else

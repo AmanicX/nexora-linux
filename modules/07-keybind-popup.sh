@@ -53,6 +53,9 @@ run_keybind_popup() {
     step_info "Deploying Quickshell QML overlay to ~/.config/quickshell/keybinds/..."
     mkdir -p "${HOME}/.config/quickshell/keybinds"
     cp -r "${script_root}/configs/quickshell/keybinds"/* "${HOME}/.config/quickshell/keybinds/"
+    if [[ -f "${HOME}/.config/quickshell/keybinds/theme_sync.py" ]]; then
+        python3 "${HOME}/.config/quickshell/keybinds/theme_sync.py" >/dev/null 2>&1 || true
+    fi
 
     # 5. Generate Initial keybinds.json
     step_info "Generating keybinds.json from active keybinds.kdl..."

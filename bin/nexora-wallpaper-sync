@@ -16,6 +16,7 @@ from urllib.parse import quote, unquote
 DEFAULT_WALLPAPER = os.path.expanduser("~/Pictures/Wallpapers/nexora-crimson-temple.jpg")
 NOCTALIA_SETTINGS = os.path.expanduser("~/.local/state/noctalia/settings.toml")
 COMMUNITY_PALETTES_DIR = os.path.expanduser("~/.local/state/noctalia/community-palettes")
+KEYBINDS_DIR = os.path.expanduser("~/.config/quickshell/keybinds")
 SDDM_THEME_DIR = "/usr/share/sddm/themes/silent"
 GRUB_THEME_DIR = "/boot/grub/themes/hyperfluent"
 INSTALL_HELPER = "/usr/local/libexec/nexora-wallpaper-install"
@@ -254,6 +255,22 @@ def theme_signature():
     return (source, mode)
 
 
+def sync_keybinds_theme(wallpaper_path=None):
+    sync_script = Path(KEYBINDS_DIR) / "theme_sync.py"
+    if not sync_script.is_file():
+        return None, "Keybind cheatsheet theme helper not installed; skipped"
+    cmd = [sys.executable, str(sync_script), "--output", str(Path(KEYBINDS_DIR) / "theme.json")]
+    if wallpaper_path:
+        cmd.extend(["--wallpaper", str(wallpaper_path)])
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
+        if result.returncode:
+            return False, (result.stderr or result.stdout).strip() or "Keybind theme sync failed"
+        return True, "Nexora Shell theme synchronized to keybind cheatsheet"
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return False, str(error)
+
+
 def sync_greeter_theme(wallpaper_path=None):
     if not os.path.isfile(f"{SDDM_THEME_DIR}/configs/nexora.conf"):
         return None, "Nexora Greeter (SDDM) preset not configured; skipped"
@@ -368,7 +385,9 @@ def sync_all(wallpaper_path=None):
     print(f"  [Avatar] {'skip' if avatar_ok is None else '✓' if avatar_ok else '✗'} {avatar_msg}")
     theme_ok, theme_msg = sync_greeter_theme(wallpaper_path)
     print(f"  [Theme] {'skip' if theme_ok is None else '✓' if theme_ok else '✗'} {theme_msg}")
-    return 1 if wallpaper_result or avatar_ok is False or theme_ok is False else 0
+    kb_ok, kb_msg = sync_keybinds_theme(wallpaper_path)
+    print(f"  [Keybinds] {'skip' if kb_ok is None else '✓' if kb_ok else '✗'} {kb_msg}")
+    return 1 if wallpaper_result or avatar_ok is False or theme_ok is False or kb_ok is False else 0
 
 
 def watch_mode():
@@ -404,7 +423,9 @@ def watch_mode():
             if theme and theme != last_theme and now >= theme_retry_after:
                 ok, message = sync_greeter_theme(current_wp)
                 print(f"  [Theme] {'skip' if ok is None else '✓' if ok else '✗'} {message}", flush=True)
-                if ok in (True, None):
+                kb_ok, kb_message = sync_keybinds_theme(current_wp)
+                print(f"  [Keybinds] {'skip' if kb_ok is None else '✓' if kb_ok else '✗'} {kb_message}", flush=True)
+                if ok in (True, None) and kb_ok in (True, None):
                     last_theme = theme
                 else:
                     theme_retry_after = time.monotonic() + 30

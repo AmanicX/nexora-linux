@@ -311,6 +311,54 @@ class KeybindTests(unittest.TestCase):
             str(home / "Pictures/Wallpapers/wallpaperflare.com_wallpaper(22).jpg"),
         )
 
+    def test_keybinds_theme_sync_resolves_community_builtin_and_light_palettes(self):
+        sync_api = runpy.run_path(str(ROOT / "configs/quickshell/keybinds/theme_sync.py"))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            settings = root / "settings.toml"
+            community_dir = root / "community-palettes"
+            community_dir.mkdir()
+            (community_dir / "GitHub%20Dark.json").write_text(
+                '{"version":2,"dark":{"primary":"#58a6ff","on_primary":"#010409","secondary":"#bc8cff",'
+                '"error":"#f85149","surface":"#010409","on_surface":"#c9d1d9","surface_container":"#161b22",'
+                '"on_surface_variant":"#8b949e","outline_variant":"#30363d","hover":"#21262d",'
+                '"terminal":{"normal":{"green":"#3fb950","yellow":"#d29922"}}},'
+                '"light":{"primary":"#0969da","on_primary":"#ffffff","secondary":"#1a7f37",'
+                '"error":"#cf222e","surface":"#ffffff","on_surface":"#1f2328","surface_container":"#f6f8fa",'
+                '"on_surface_variant":"#656d76","outline_variant":"#d0d7de"}}',
+                encoding="utf-8",
+            )
+            out = root / "theme.json"
+
+            # 1. Community dark palette
+            settings.write_text('[theme]\nsource = "community"\ncommunity_palette = "GitHub Dark"\nmode = "dark"\n')
+            palette = sync_api["write_theme_json"](
+                output_path=out, settings_path=settings, community_dir=community_dir
+            )
+            self.assertEqual(palette["primary"], "#58a6ff")
+            self.assertEqual(palette["surface"], "#010409")
+            self.assertEqual(palette["success"], "#3fb950")
+            self.assertEqual(palette["mode"], "dark")
+            self.assertEqual(palette["theme_name"], "GitHub Dark")
+            self.assertTrue(out.is_file())
+
+            # 2. Community light palette
+            settings.write_text('[theme]\nsource = "community"\ncommunity_palette = "GitHub Dark"\nmode = "light"\n')
+            light = sync_api["write_theme_json"](
+                output_path=out, settings_path=settings, community_dir=community_dir
+            )
+            self.assertEqual(light["mode"], "light")
+            self.assertEqual(light["primary"], "#0969da")
+            self.assertEqual(light["surface"], "#ffffff")
+
+            # 3. Builtin palette fallback
+            settings.write_text('[theme]\nsource = "builtin"\nbuiltin = "Catppuccin"\nmode = "dark"\n')
+            cat = sync_api["write_theme_json"](
+                output_path=out, settings_path=settings, community_dir=community_dir
+            )
+            self.assertEqual(cat["primary"], "#cba6f7")
+            self.assertEqual(cat["theme_name"], "Catppuccin")
+
 
 if __name__ == "__main__":
     unittest.main()

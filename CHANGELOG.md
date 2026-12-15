@@ -1,5 +1,23 @@
 # Changelog
 
+## v3.0.7 — Keybind Cheatsheet redesign & live shell theme sync
+
+- Add live Nexora Shell color palette synchronization for the Quickshell
+  keybind cheatsheet (`configs/quickshell/keybinds/theme_sync.py`), resolving
+  community, built-in, wallpaper Material You, and custom themes in both dark
+  and light modes into `~/.config/quickshell/keybinds/theme.json`.
+- Watch `~/.local/state/noctalia/settings.toml` and `theme.json` directly in
+  `shell.qml` (and sync via `nexora-wallpaper-sync`, `nexora-keybinds-start`,
+  `nexora-keybinds-toggle`, and `modules/07-keybind-popup.sh`) so changing the
+  shell theme smoothly recolors the cheatsheet immediately.
+- Redesign `shell.qml` and `ConflictDialog.qml` as a translucent two-pane
+  glassmorphic command palette with a vertical category sidebar rail, live
+  per-category match counts, `Tab`/`Shift+Tab` category cycling, tactile
+  beveled keycaps with accent-tinted modifiers, Nerd Font iconography, slim
+  styled scrollbar, and floating frosted capture & conflict modals.
+- Fix `Qt.Key_AsciiGrave` → `Qt.Key_QuoteLeft` in `shell.qml` and fall back to
+  `eva-keybinds-manager` cleanly when `nexora-keybinds-manager` is absent.
+
 ## v3.0.6 — Standalone Proton (umu-launcher), auto-detection & shared saves
 
 - Add **Standalone Proton** (`umu-launcher` / `umu-run` + `GE-Proton`, no Steam

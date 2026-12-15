@@ -8,25 +8,93 @@ import Quickshell.Wayland
 ShellRoot {
     id: root
 
-    // ------------------------------------------------------------ Palette & Theme
-    readonly property string fg: "#f4f4f5"
-    readonly property string fgSecondary: "#e4e4e7"
-    readonly property string muted: "#a1a1aa"
-    readonly property string faint: "#a0a8b4"
-    readonly property string hairline: "#39404a"
-    readonly property string cardBg: "#0b0e13"
-    readonly property string searchBg: "#171b23"
-    readonly property string itemBg: "#11151d"
-    readonly property string itemHoverBg: "#202632"
-    readonly property string itemSelectedBg: "#392029"
-    readonly property string keycapBg: "#252b36"
-    readonly property string keycapBorder: "#5b6472"
-    readonly property string accent: "#d95757"
-    readonly property string accentBg: "#713339"
-    readonly property string accentHover: "#e07878"
-    readonly property string warning: "#fbbf24"
-    readonly property string errorColor: "#f87171"
-    readonly property string successColor: "#34d399"
+    // ------------------------------------------------------------ Live Shell Theme Sync
+    FileView {
+        id: themeFile
+        path: Quickshell.env("HOME") + "/.config/quickshell/keybinds/theme.json"
+        blockLoading: true
+        watchChanges: true
+        onFileChanged: reload()
+    }
+
+    FileView {
+        id: noctaliaSettingsFile
+        path: Quickshell.env("HOME") + "/.local/state/noctalia/settings.toml"
+        watchChanges: true
+        onFileChanged: themeSyncDebounce.restart()
+    }
+
+    Timer {
+        id: themeSyncDebounce
+        interval: 120
+        onTriggered: root.syncTheme()
+    }
+
+    Process {
+        id: themeSyncProc
+        command: [
+            "python3",
+            Quickshell.env("HOME") + "/.config/quickshell/keybinds/theme_sync.py"
+        ]
+        onExited: function(code, status) {
+            if (code === 0) {
+                themeFile.reload();
+            }
+        }
+    }
+
+    function syncTheme() {
+        if (!themeSyncProc.running) {
+            themeSyncProc.running = true;
+        }
+    }
+
+    Component.onCompleted: syncTheme()
+
+    property var themeData: {
+        try {
+            var raw = themeFile.text();
+            if (raw && raw.trim().length > 0) {
+                return JSON.parse(raw);
+            }
+        } catch (e) {}
+        return {};
+    }
+
+    function themeColor(key, fallback) {
+        var val = themeData ? themeData[key] : null;
+        return (typeof val === "string" && val.length >= 4) ? val : fallback;
+    }
+
+    function withAlpha(c, alpha) {
+        var col = Qt.color(c);
+        return Qt.rgba(col.r, col.g, col.b, alpha);
+    }
+
+    readonly property bool isLight: (themeData && themeData.mode === "light")
+    readonly property string themeName: (themeData && themeData.theme_name) ? themeData.theme_name : "Nexora"
+
+    // Reactive Palette Tokens (synced from active Nexora Shell theme)
+    readonly property color surface: themeColor("surface", "#0b0e14")
+    readonly property color surfaceElevated: themeColor("surface_elevated", "#11151d")
+    readonly property color surfaceContainer: themeColor("surface_container", "#161b22")
+    readonly property color surfaceContainerHigh: themeColor("surface_container_high", "#21262d")
+    readonly property color hoverBg: themeColor("hover", "#21262d")
+    readonly property color fg: themeColor("on_surface", "#f0f4f8")
+    readonly property color muted: themeColor("on_surface_variant", "#8b949e")
+    readonly property color faint: withAlpha(muted, isLight ? 0.85 : 0.78)
+    readonly property color hairline: themeColor("outline_variant", "#30363d")
+    readonly property color accent: themeColor("primary", "#58a6ff")
+    readonly property color accentFg: themeColor("on_primary", "#0b0e14")
+    readonly property color accentHover: themeColor("accent_hover", "#79b8ff")
+    readonly property color accentSoft: themeColor("accent_soft", "#0f1e30")
+    readonly property color secondary: themeColor("secondary", "#bc8cff")
+    readonly property color keycapBg: themeColor("keycap_bg", "#21262d")
+    readonly property color keycapBorder: themeColor("keycap_border", "#484f58")
+    readonly property color keycapShadow: themeColor("keycap_shadow", "#010409")
+    readonly property color warning: themeColor("warning", "#fbbf24")
+    readonly property color errorColor: themeColor("error", "#f85149")
+    readonly property color successColor: themeColor("success", "#3fb950")
 
     // ------------------------------------------------------------ State
     property bool opened: false
@@ -94,6 +162,55 @@ ShellRoot {
         return names;
     }
 
+    function categoryIcon(name) {
+        var lower = (name || "").toLowerCase();
+        if (lower === "all") return "\uf009";
+        if (lower.indexOf("app") !== -1) return "\uf135";
+        if (lower.indexOf("movement") !== -1 || lower.indexOf("sizing") !== -1) return "\uf0b2";
+        if (lower.indexOf("window") !== -1) return "\uf2d0";
+        if (lower.indexOf("nav") !== -1 || lower.indexOf("focus") !== -1) return "\uf14e";
+        if (lower.indexOf("workspace") !== -1) return "\uf24d";
+        if (lower.indexOf("monitor") !== -1 || lower.indexOf("display") !== -1) return "\uf108";
+        if (lower.indexOf("media") !== -1 || lower.indexOf("audio") !== -1) return "\uf001";
+        if (lower.indexOf("screen") !== -1 || lower.indexOf("shot") !== -1) return "\uf030";
+        if (lower.indexOf("mouse") !== -1 || lower.indexOf("scroll") !== -1) return "\uf245";
+        if (lower.indexOf("system") !== -1 || lower.indexOf("session") !== -1) return "\uf013";
+        return "\uf11c";
+    }
+
+    function isModifierCap(cap) {
+        var c = (cap || "").toLowerCase();
+        return c === "super" || c === "mod" || c === "ctrl" || c === "control"
+            || c === "alt" || c === "shift" || c === "meta" || c === "win";
+    }
+
+    // Per-category live match counts (respects active search query)
+    property var categoryCounts: {
+        var q = query.trim().toLowerCase();
+        var counts = { "All": 0 };
+        var gs = (keybindsData && keybindsData.groups) ? keybindsData.groups : [];
+        var total = 0;
+        for (var g = 0; g < gs.length; g++) {
+            var grp = gs[g];
+            var c = 0;
+            for (var i = 0; i < grp.items.length; i++) {
+                var it = grp.items[i];
+                var hay = (it.search || (it.display + " " + it.title + " " + it.category)).toLowerCase();
+                if (q === "" || hay.indexOf(q) !== -1) {
+                    c++;
+                }
+            }
+            counts[grp.name] = c;
+            total += c;
+        }
+        counts["All"] = total;
+        return counts;
+    }
+
+    function categoryCount(name) {
+        return (categoryCounts && categoryCounts[name] !== undefined) ? categoryCounts[name] : 0;
+    }
+
     // Flattened items list for navigation and search
     property var visibleItems: {
         var q = query.trim().toLowerCase();
@@ -116,7 +233,6 @@ ShellRoot {
             }
 
             if (matchingItems.length > 0) {
-                // Category Header Item
                 out.push({
                     isHeader: true,
                     name: grp.name,
@@ -131,7 +247,6 @@ ShellRoot {
                         data: item
                     });
 
-                    // If it is an expanded group, include sub-items
                     if (item.is_group && expandedGroups[item.id]) {
                         for (var k = 0; k < item.sub_items.length; k++) {
                             out.push({
@@ -149,7 +264,6 @@ ShellRoot {
         return out;
     }
 
-    // Selectable items count
     property var selectableIndices: {
         var indices = [];
         for (var i = 0; i < visibleItems.length; i++) {
@@ -164,7 +278,35 @@ ShellRoot {
         shortcutsList.positionViewAtBeginning();
     }
 
+    function cycleCategory(delta) {
+        if (!categoryNames || categoryNames.length === 0) return;
+        var idx = categoryNames.indexOf(activeCategory);
+        if (idx === -1) idx = 0;
+        var next = (idx + delta + categoryNames.length) % categoryNames.length;
+        activeCategory = categoryNames[next];
+        selectFirst();
+    }
+
+    function toggleGroupExpand(groupId) {
+        var cur = !!expandedGroups[groupId];
+        var nextMap = Object.assign({}, expandedGroups);
+        nextMap[groupId] = !cur;
+        expandedGroups = nextMap;
+    }
+
     // ------------------------------------------------------------ Processes for Conflict & Apply
+    function managerCommand(args) {
+        var cmd = [
+            "sh", "-c",
+            "mgr=$(command -v nexora-keybinds-manager || command -v eva-keybinds-manager || echo /usr/local/bin/nexora-keybinds-manager); exec python3 \"$mgr\" \"$@\"",
+            "--"
+        ];
+        for (var i = 0; i < args.length; i++) {
+            cmd.push(String(args[i]));
+        }
+        return cmd;
+    }
+
     Process {
         id: checkConflictProc
         command: []
@@ -198,7 +340,6 @@ ShellRoot {
                     };
                     root.showConflictModal = true;
                 } else {
-                    // No conflict: apply directly!
                     root.executeApply(checkConflictProc.targetItem.line_no, checkConflictProc.testSpec, "replace", null, checkConflictProc.revision);
                 }
             } catch (e) {
@@ -235,12 +376,10 @@ ShellRoot {
         checkConflictProc.testSpec = newSpec;
         checkConflictProc.testDisplay = newDisplay;
         checkConflictProc.revision = captureRevision;
-        checkConflictProc.command = [
-            "python3",
-            "/usr/local/bin/nexora-keybinds-manager",
+        checkConflictProc.command = managerCommand([
             "--check-conflict", newSpec,
             "--target-line", String(item.line_no)
-        ];
+        ]);
         checkConflictProc.running = true;
     }
 
@@ -251,8 +390,6 @@ ShellRoot {
             return;
         }
         var args = [
-            "python3",
-            "/usr/local/bin/nexora-keybinds-manager",
             "--apply", String(targetLine), newSpec,
             "--mode", mode,
             "--expected-revision", revision
@@ -261,7 +398,7 @@ ShellRoot {
             args.push("--swap-line");
             args.push(String(swapLine));
         }
-        applyEditProc.command = args;
+        applyEditProc.command = managerCommand(args);
         applyEditProc.running = true;
         searchInput.forceActiveFocus();
     }
@@ -285,6 +422,8 @@ ShellRoot {
     }
 
     function show() {
+        syncTheme();
+        bindsFile.reload();
         reset();
         mapped = true;
         opened = true;
@@ -312,7 +451,7 @@ ShellRoot {
 
     Timer {
         id: hideTimer
-        interval: 180
+        interval: 190
         onTriggered: {
             root.mapped = false;
             root.opened = false;
@@ -398,7 +537,7 @@ ShellRoot {
             case Qt.Key_Semicolon: return "semicolon";
             case Qt.Key_Apostrophe: return "apostrophe";
             case Qt.Key_QuoteDbl: return "quotedbl";
-            case Qt.Key_AsciiGrave: return "grave";
+            case Qt.Key_QuoteLeft: return "grave";
             case Qt.Key_Print: return "Print";
             default:
                 if (text && text.length === 1 && text.charCodeAt(0) >= 32 && text.charCodeAt(0) <= 126) {
@@ -460,14 +599,13 @@ ShellRoot {
         WlrLayershell.namespace: "keybinds"
         WlrLayershell.keyboardFocus: root.opened ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
-        // Shortcut inhibitor: Active during key capture so Niri does NOT steal desktop shortcuts!
+        // Inhibit compositor shortcuts during live key capture
         ShortcutInhibitor {
             id: inhibitor
             window: win
             enabled: root.isCapturing
         }
 
-        // Invisible focus item for capturing keystrokes
         Item {
             id: captureFocusItem
             anchors.fill: parent
@@ -482,7 +620,6 @@ ShellRoot {
                     return;
                 }
 
-                // Update held modifiers
                 var mods = [];
                 if ((event.modifiers & Qt.MetaModifier) || event.key === Qt.Key_Super_L || event.key === Qt.Key_Super_R) {
                     if (mods.indexOf("Super") === -1) mods.push("Super");
@@ -498,13 +635,11 @@ ShellRoot {
                 }
                 root.heldMods = mods;
 
-                // If key is only a modifier, do not terminate
                 if (root.isModifierKey(event.key)) {
                     event.accepted = true;
                     return;
                 }
 
-                // Valid non-modifier key pressed -> Terminate capture immediately!
                 var finalKey = root.qtKeyToNiriKey(event.key, event.text);
                 if (finalKey !== "") {
                     root.finishCapture(finalKey);
@@ -524,13 +659,13 @@ ShellRoot {
             }
         }
 
-        // Dark dimming backdrop
+        // Subtle dimming scrim (lets Niri blur shine through cleanly)
         Rectangle {
             anchors.fill: parent
-            color: "#40000000"
+            color: root.isLight ? Qt.rgba(0, 0, 0, 0.22) : Qt.rgba(0, 0, 0, 0.42)
             opacity: root.shown ? 1 : 0
             Behavior on opacity {
-                NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: 170; easing.type: Easing.OutCubic }
             }
             MouseArea {
                 anchors.fill: parent
@@ -538,25 +673,52 @@ ShellRoot {
             }
         }
 
-        // Centered Card
+        // Main Glassmorphic Command-Palette Card
         Rectangle {
             id: mainCard
             anchors.centerIn: parent
-            width: Math.min(parent.width - 40, 1060)
-            height: Math.min(parent.height - 40, 760)
-            radius: 10
-            color: root.cardBg
-            border.width: 2
-            border.color: root.accent
+            width: Math.min(parent.width - 48, 1120)
+            height: Math.min(parent.height - 48, 760)
+            radius: 20
+            color: root.withAlpha(root.surface, root.isLight ? 0.94 : 0.90)
+            border.width: 1
+            border.color: root.withAlpha(root.accent, root.isLight ? 0.34 : 0.42)
             clip: true
 
+            Behavior on color { ColorAnimation { duration: 220; easing.type: Easing.OutCubic } }
+            Behavior on border.color { ColorAnimation { duration: 220; easing.type: Easing.OutCubic } }
+
             opacity: root.shown ? 1 : 0
-            scale: root.shown ? 1 : 0.96
+            scale: root.shown ? 1 : 0.965
             Behavior on opacity {
-                NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: 190; easing.type: Easing.OutCubic }
             }
             Behavior on scale {
-                NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+            }
+
+            // Soft top ambient theme glow wash
+            Rectangle {
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: 110
+                radius: 20
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: root.withAlpha(root.accent, root.isLight ? 0.10 : 0.11) }
+                    GradientStop { position: 0.55; color: root.withAlpha(root.secondary, root.isLight ? 0.03 : 0.04) }
+                    GradientStop { position: 1.0; color: "transparent" }
+                }
+            }
+
+            // Subtle top specular rim line
+            Rectangle {
+                anchors.top: parent.top
+                anchors.topMargin: 1
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: parent.width - 44
+                height: 1
+                color: root.withAlpha(root.fg, root.isLight ? 0.45 : 0.10)
             }
 
             MouseArea {
@@ -567,18 +729,32 @@ ShellRoot {
             ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: 22
-                spacing: 14
+                spacing: 16
 
                 // ------------------------------------------------ Header
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 12
+                    spacing: 14
 
+                    // Emblem Squircle
                     Rectangle {
-                        width: 8
-                        height: 24
-                        radius: 4
-                        color: root.accent
+                        Layout.preferredWidth: 42
+                        Layout.preferredHeight: 42
+                        radius: 13
+                        color: root.withAlpha(root.accent, root.isLight ? 0.14 : 0.16)
+                        border.width: 1
+                        border.color: root.withAlpha(root.accent, root.isLight ? 0.32 : 0.38)
+                        Behavior on color { ColorAnimation { duration: 200 } }
+                        Behavior on border.color { ColorAnimation { duration: 200 } }
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "\uf11c"
+                            color: root.accent
+                            font.family: "JetBrainsMono Nerd Font"
+                            font.pixelSize: 18
+                            Behavior on color { ColorAnimation { duration: 200 } }
+                        }
                     }
 
                     ColumnLayout {
@@ -587,11 +763,11 @@ ShellRoot {
                             text: "Keyboard Shortcuts"
                             color: root.fg
                             font.family: "Adwaita Sans"
-                            font.pixelSize: 20
+                            font.pixelSize: 19
                             font.bold: true
                         }
                         Text {
-                            text: "Cheatsheet & Interactive Keybind Editor"
+                            text: "Search, filter, and live-rebind Niri shortcuts"
                             color: root.muted
                             font.family: "Adwaita Sans"
                             font.pixelSize: 12
@@ -600,39 +776,82 @@ ShellRoot {
 
                     Item { Layout.fillWidth: true }
 
-                    // Total Badge
+                    // Live Synced Theme Pill
                     Rectangle {
-                        radius: 7
-                        color: root.searchBg
+                        radius: 14
+                        color: root.withAlpha(root.surfaceContainer, root.isLight ? 0.90 : 0.82)
                         border.width: 1
-                        border.color: root.hairline
+                        border.color: root.withAlpha(root.hairline, 0.85)
+                        implicitWidth: themeRow.implicitWidth + 20
+                        implicitHeight: 28
+
+                        Row {
+                            id: themeRow
+                            anchors.centerIn: parent
+                            spacing: 7
+
+                            Rectangle {
+                                width: 8
+                                height: 8
+                                radius: 4
+                                anchors.verticalCenter: parent.verticalCenter
+                                color: root.accent
+                                Behavior on color { ColorAnimation { duration: 200 } }
+                            }
+
+                            Text {
+                                text: root.themeName
+                                color: root.muted
+                                font.family: "Adwaita Sans"
+                                font.pixelSize: 11
+                                font.bold: true
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                        }
+                    }
+
+                    // Total Binds Pill
+                    Rectangle {
+                        radius: 14
+                        color: root.withAlpha(root.accent, root.isLight ? 0.12 : 0.14)
+                        border.width: 1
+                        border.color: root.withAlpha(root.accent, 0.32)
                         implicitWidth: totalLabel.implicitWidth + 20
                         implicitHeight: 28
 
                         Text {
                             id: totalLabel
                             anchors.centerIn: parent
-                            text: (root.keybindsData.total || 0) + " shortcuts"
-                            color: root.muted
+                            text: (root.keybindsData.total || 0) + " binds"
+                            color: root.accent
                             font.family: "JetBrainsMono Nerd Font"
                             font.pixelSize: 11
+                            font.bold: true
                         }
                     }
 
                     // Close Button
                     Rectangle {
-                        width: 32
-                        height: 32
-                        radius: 8
-                        color: closeArea.containsMouse ? root.accent : root.searchBg
+                        Layout.preferredWidth: 34
+                        Layout.preferredHeight: 34
+                        radius: 11
+                        color: closeArea.containsMouse
+                            ? root.withAlpha(root.errorColor, root.isLight ? 0.16 : 0.22)
+                            : root.withAlpha(root.surfaceContainer, 0.82)
                         border.width: 1
-                        border.color: closeArea.containsMouse ? root.accent : root.hairline
+                        border.color: closeArea.containsMouse
+                            ? root.withAlpha(root.errorColor, 0.65)
+                            : root.withAlpha(root.hairline, 0.85)
+                        Behavior on color { ColorAnimation { duration: 120 } }
+                        Behavior on border.color { ColorAnimation { duration: 120 } }
 
                         Text {
                             anchors.centerIn: parent
-                            text: "✕"
-                            color: root.fg
+                            text: "\uf00d"
+                            color: closeArea.containsMouse ? root.errorColor : root.muted
+                            font.family: "JetBrainsMono Nerd Font"
                             font.pixelSize: 12
+                            Behavior on color { ColorAnimation { duration: 120 } }
                         }
 
                         MouseArea {
@@ -645,14 +864,14 @@ ShellRoot {
                     }
                 }
 
-                // ------------------------------------------------ Search Input
+                // ------------------------------------------------ Spotlight Search Bar
                 Rectangle {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 46
-                    radius: 8
-                    color: root.searchBg
-                    border.width: 1
-                    border.color: searchInput.activeFocus ? root.accent : root.hairline
+                    Layout.preferredHeight: 48
+                    radius: 14
+                    color: root.withAlpha(root.surfaceContainer, root.isLight ? 0.94 : 0.86)
+                    border.width: searchInput.activeFocus ? 1.5 : 1
+                    border.color: searchInput.activeFocus ? root.accent : root.withAlpha(root.hairline, 0.9)
 
                     Behavior on border.color {
                         ColorAnimation { duration: 150 }
@@ -660,22 +879,25 @@ ShellRoot {
 
                     RowLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 14
+                        anchors.leftMargin: 16
                         anchors.rightMargin: 14
-                        spacing: 10
+                        spacing: 12
 
                         Text {
-                            text: "🔍"
+                            text: "\uf002"
+                            font.family: "JetBrainsMono Nerd Font"
                             font.pixelSize: 14
-                            color: root.muted
+                            color: searchInput.activeFocus ? root.accent : root.muted
+                            Behavior on color { ColorAnimation { duration: 150 } }
                         }
 
                         TextInput {
                             id: searchInput
                             Layout.fillWidth: true
-                            height: 26
+                            Layout.preferredHeight: 28
+                            verticalAlignment: TextInput.AlignVCenter
                             color: root.fg
-                            selectionColor: root.accentBg
+                            selectionColor: root.withAlpha(root.accent, 0.35)
                             selectedTextColor: root.fg
                             font.family: "Adwaita Sans"
                             font.pixelSize: 14
@@ -689,7 +911,7 @@ ShellRoot {
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
                                 visible: searchInput.text === ""
-                                text: "Search by shortcut, action, description, or category..."
+                                text: "Filter by key, action, description, or category…"
                                 color: root.muted
                                 font.family: "Adwaita Sans"
                                 font.pixelSize: 14
@@ -708,6 +930,12 @@ ShellRoot {
                                 } else if (event.key === Qt.Key_PageUp) {
                                     root.navigateSelection(-6);
                                     event.accepted = true;
+                                } else if (event.key === Qt.Key_Tab) {
+                                    root.cycleCategory(1);
+                                    event.accepted = true;
+                                } else if (event.key === Qt.Key_Backtab) {
+                                    root.cycleCategory(-1);
+                                    event.accepted = true;
                                 } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                                     root.editSelected();
                                     event.accepted = true;
@@ -722,18 +950,41 @@ ShellRoot {
                             }
                         }
 
+                        // Live Match Counter Pill while filtering
                         Rectangle {
                             visible: searchInput.text !== ""
-                            width: 20
-                            height: 20
                             radius: 10
-                            color: clearArea.containsMouse ? "#33ffffff" : "transparent"
+                            color: root.withAlpha(root.accent, 0.16)
+                            implicitWidth: matchCountText.implicitWidth + 14
+                            implicitHeight: 22
+
+                            Text {
+                                id: matchCountText
+                                anchors.centerIn: parent
+                                text: root.selectableIndices.length + (root.selectableIndices.length === 1 ? " match" : " matches")
+                                color: root.accent
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 10
+                                font.bold: true
+                            }
+                        }
+
+                        // Clear Search Button
+                        Rectangle {
+                            visible: searchInput.text !== ""
+                            Layout.preferredWidth: 24
+                            Layout.preferredHeight: 24
+                            radius: 12
+                            color: clearArea.containsMouse ? root.withAlpha(root.hoverBg, 0.95) : "transparent"
+
                             Text {
                                 anchors.centerIn: parent
-                                text: "✕"
-                                color: root.muted
-                                font.pixelSize: 11
+                                text: "\uf00d"
+                                color: clearArea.containsMouse ? root.fg : root.muted
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 10
                             }
+
                             MouseArea {
                                 id: clearArea
                                 anchors.fill: parent
@@ -746,18 +997,20 @@ ShellRoot {
                             }
                         }
 
+                        // ESC Keycap Hint
                         Rectangle {
-                            radius: 4
+                            radius: 6
                             color: root.keycapBg
                             border.width: 1
-                            border.color: root.hairline
-                            implicitWidth: escHint.implicitWidth + 8
-                            implicitHeight: 20
+                            border.color: root.withAlpha(root.hairline, 0.9)
+                            implicitWidth: escHint.implicitWidth + 12
+                            implicitHeight: 22
+
                             Text {
                                 id: escHint
                                 anchors.centerIn: parent
                                 text: "ESC"
-                                color: root.faint
+                                color: root.muted
                                 font.family: "JetBrainsMono Nerd Font"
                                 font.pixelSize: 9
                                 font.bold: true
@@ -766,38 +1019,101 @@ ShellRoot {
                     }
                 }
 
-                // ------------------------------------------------ Category Pills Bar
-                Flickable {
+                // ------------------------------------------------ Two-Pane Body
+                RowLayout {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 32
-                    contentWidth: categoryRow.implicitWidth
-                    boundsBehavior: Flickable.StopAtBounds
-                    clip: true
+                    Layout.fillHeight: true
+                    spacing: 16
 
-                    Row {
-                        id: categoryRow
-                        spacing: 8
+                    // Left Category Sidebar Rail
+                    Rectangle {
+                        Layout.preferredWidth: 226
+                        Layout.fillHeight: true
+                        radius: 14
+                        color: root.withAlpha(root.surfaceContainer, root.isLight ? 0.65 : 0.50)
+                        border.width: 1
+                        border.color: root.withAlpha(root.hairline, 0.55)
+                        clip: true
 
-                        Repeater {
+                        ListView {
+                            id: categoryList
+                            anchors.fill: parent
+                            anchors.margins: 8
                             model: root.categoryNames
+                            spacing: 4
+                            boundsBehavior: Flickable.StopAtBounds
+                            clip: true
 
-                            Rectangle {
+                            delegate: Rectangle {
                                 property bool active: root.activeCategory === modelData
-                                height: 30
-                                radius: 8
-                                implicitWidth: catText.implicitWidth + 24
-                                color: active ? root.accent : (catMouse.containsMouse ? root.itemHoverBg : root.searchBg)
-                                border.width: 1
-                                border.color: active ? root.accent : root.hairline
+                                property bool hovered: catMouse.containsMouse
+                                property int count: root.categoryCount(modelData)
+                                width: categoryList.width
+                                height: 36
+                                radius: 10
+                                color: active
+                                    ? root.withAlpha(root.accent, root.isLight ? 0.14 : 0.18)
+                                    : (hovered ? root.withAlpha(root.hoverBg, 0.72) : "transparent")
 
-                                Text {
-                                    id: catText
-                                    anchors.centerIn: parent
-                                    text: modelData
-                                    color: parent.active ? "#ffffff" : (catMouse.containsMouse ? root.fg : root.muted)
-                                    font.family: "Adwaita Sans"
-                                    font.pixelSize: 12
-                                    font.bold: parent.active
+                                Behavior on color { ColorAnimation { duration: 120 } }
+
+                                // Left active accent pill
+                                Rectangle {
+                                    visible: parent.active
+                                    width: 3
+                                    height: 18
+                                    radius: 2
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: 4
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    color: root.accent
+                                }
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 13
+                                    anchors.rightMargin: 10
+                                    spacing: 10
+
+                                    Text {
+                                        text: root.categoryIcon(modelData)
+                                        color: active ? root.accent : (hovered ? root.fg : root.muted)
+                                        font.family: "JetBrainsMono Nerd Font"
+                                        font.pixelSize: 12
+                                        Layout.preferredWidth: 16
+                                        horizontalAlignment: Text.AlignHCenter
+                                        Behavior on color { ColorAnimation { duration: 120 } }
+                                    }
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: modelData
+                                        color: active ? root.fg : (hovered ? root.fg : root.muted)
+                                        font.family: "Adwaita Sans"
+                                        font.pixelSize: 12
+                                        font.bold: active
+                                        elide: Text.ElideRight
+                                        opacity: (count === 0 && root.query.trim() !== "") ? 0.45 : 1.0
+                                    }
+
+                                    Rectangle {
+                                        radius: 8
+                                        color: active
+                                            ? root.withAlpha(root.accent, root.isLight ? 0.20 : 0.24)
+                                            : root.withAlpha(root.surfaceElevated, 0.75)
+                                        implicitWidth: Math.max(22, catCountLabel.implicitWidth + 10)
+                                        implicitHeight: 19
+
+                                        Text {
+                                            id: catCountLabel
+                                            anchors.centerIn: parent
+                                            text: String(count)
+                                            color: active ? root.accent : root.faint
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.pixelSize: 10
+                                            font.bold: active
+                                        }
+                                    }
                                 }
 
                                 MouseArea {
@@ -808,518 +1124,756 @@ ShellRoot {
                                     onClicked: {
                                         root.activeCategory = modelData;
                                         root.selectFirst();
+                                        searchInput.forceActiveFocus();
                                     }
                                 }
                             }
                         }
                     }
-                }
 
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 1
-                    color: root.hairline
-                }
-
-                // ------------------------------------------------ Shortcuts List
-                Item {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    clip: true
-
-                    ListView {
-                        id: shortcutsList
-                        anchors.fill: parent
-                        model: root.visibleItems
-                        spacing: 4
-                        boundsBehavior: Flickable.StopAtBounds
+                    // Right Shortcuts Canvas
+                    Item {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
                         clip: true
 
-                        ScrollBar.vertical: ScrollBar {
-                            active: true
-                            policy: ScrollBar.AsNeeded
-                        }
+                        ListView {
+                            id: shortcutsList
+                            anchors.fill: parent
+                            model: root.visibleItems
+                            spacing: 5
+                            boundsBehavior: Flickable.StopAtBounds
+                            clip: true
 
-                        delegate: Item {
-                            width: shortcutsList.width - 12
-                            height: modelData.isHeader ? 36 : (modelData.isSubItem ? 42 : 48)
+                            ScrollBar.vertical: ScrollBar {
+                                id: vScrollBar
+                                active: true
+                                policy: ScrollBar.AsNeeded
+                                width: 6
+                                contentItem: Rectangle {
+                                    implicitWidth: 5
+                                    radius: 3
+                                    color: vScrollBar.pressed || vScrollBar.hovered
+                                        ? root.withAlpha(root.accent, 0.75)
+                                        : root.withAlpha(root.hairline, 0.65)
+                                    Behavior on color { ColorAnimation { duration: 120 } }
+                                }
+                                background: Item {}
+                            }
 
-                            // Section Header Delegate
-                            Item {
-                                visible: modelData.isHeader
-                                anchors.fill: parent
+                            delegate: Item {
+                                width: shortcutsList.width - 12
+                                height: modelData.isHeader ? 34 : (modelData.isSubItem ? 46 : 54)
 
-                                RowLayout {
+                                // Section Header
+                                Item {
+                                    visible: modelData.isHeader
                                     anchors.fill: parent
-                                    anchors.leftMargin: 4
-                                    anchors.rightMargin: 8
-                                    spacing: 8
 
-                                    Text {
-                                        text: modelData.isHeader ? modelData.name.toUpperCase() : ""
-                                        color: root.accent
-                                        font.family: "Adwaita Sans"
-                                        font.pixelSize: 11
-                                        font.bold: true
-                                        font.letterSpacing: 1.5
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 6
+                                        anchors.rightMargin: 6
+                                        anchors.topMargin: index === 0 ? 0 : 6
+                                        spacing: 8
+
+                                        Text {
+                                            text: modelData.isHeader ? root.categoryIcon(modelData.name) : ""
+                                            color: root.accent
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.pixelSize: 11
+                                        }
+
+                                        Text {
+                                            text: modelData.isHeader ? modelData.name.toUpperCase() : ""
+                                            color: root.accent
+                                            font.family: "Adwaita Sans"
+                                            font.pixelSize: 11
+                                            font.bold: true
+                                            font.letterSpacing: 1.4
+                                        }
+
+                                        Rectangle {
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: 1
+                                            gradient: Gradient {
+                                                orientation: Gradient.Horizontal
+                                                GradientStop { position: 0.0; color: root.withAlpha(root.accent, 0.28) }
+                                                GradientStop { position: 0.7; color: root.withAlpha(root.hairline, 0.45) }
+                                                GradientStop { position: 1.0; color: "transparent" }
+                                            }
+                                        }
+
+                                        Text {
+                                            text: modelData.isHeader ? (modelData.count + (modelData.count === 1 ? " item" : " items")) : ""
+                                            color: root.faint
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.pixelSize: 10
+                                        }
                                     }
+                                }
 
+                                // Shortcut Row
+                                Rectangle {
+                                    id: rowCard
+                                    visible: !modelData.isHeader
+                                    anchors.fill: parent
+                                    anchors.leftMargin: modelData.isSubItem ? 24 : 0
+                                    radius: 12
+                                    property bool isSelected: root.selectedIndex === index
+                                    property bool isHovered: itemMouse.containsMouse
+
+                                    color: isSelected
+                                        ? root.withAlpha(root.accent, root.isLight ? 0.12 : 0.15)
+                                        : (isHovered
+                                            ? root.withAlpha(root.hoverBg, root.isLight ? 0.85 : 0.76)
+                                            : root.withAlpha(root.surfaceContainer, modelData.isSubItem ? 0.34 : 0.48))
+                                    border.width: 1
+                                    border.color: isSelected
+                                        ? root.withAlpha(root.accent, 0.55)
+                                        : (isHovered ? root.withAlpha(root.hairline, 0.8) : "transparent")
+
+                                    Behavior on color { ColorAnimation { duration: 110 } }
+                                    Behavior on border.color { ColorAnimation { duration: 110 } }
+
+                                    // Left selection accent bar
                                     Rectangle {
-                                        Layout.fillWidth: true
-                                        height: 1
-                                        color: root.hairline
+                                        visible: parent.isSelected
+                                        width: 3
+                                        height: parent.height - 20
+                                        radius: 2
+                                        anchors.left: parent.left
+                                        anchors.leftMargin: 4
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        color: root.accent
                                     }
 
-                                    Text {
-                                        text: modelData.isHeader ? (modelData.count + (modelData.count === 1 ? " shortcut" : " shortcuts")) : ""
-                                        color: root.faint
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 10
+                                    MouseArea {
+                                        id: itemMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            root.selectedIndex = index;
+                                            if (modelData.isGroup && modelData.data) {
+                                                root.toggleGroupExpand(modelData.data.id);
+                                            } else if (modelData.data && modelData.data.editable) {
+                                                root.startCapture(modelData.data);
+                                            }
+                                        }
+                                    }
+
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 14
+                                        anchors.rightMargin: 12
+                                        spacing: 14
+
+                                        // Tactile Mechanical Keycaps Column
+                                        Row {
+                                            spacing: 5
+                                            Layout.preferredWidth: 238
+                                            Layout.alignment: Qt.AlignVCenter
+
+                                            Repeater {
+                                                id: keycapRepeater
+                                                model: modelData.isHeader ? [] : (modelData.data ? modelData.data.caps : [])
+
+                                                Row {
+                                                    id: capPair
+                                                    spacing: 5
+                                                    property bool isMod: root.isModifierCap(modelData)
+
+                                                    // 3D beveled keycap (shadow base + lifted key face)
+                                                    Item {
+                                                        implicitWidth: capLabel.implicitWidth + 16
+                                                        implicitHeight: 28
+
+                                                        // Bottom mechanical bevel lip
+                                                        Rectangle {
+                                                            anchors.fill: parent
+                                                            anchors.topMargin: 2
+                                                            radius: 7
+                                                            color: capPair.isMod
+                                                                ? root.withAlpha(root.accent, root.isLight ? 0.30 : 0.38)
+                                                                : root.keycapShadow
+                                                        }
+
+                                                        // Keycap top surface
+                                                        Rectangle {
+                                                            anchors.fill: parent
+                                                            anchors.bottomMargin: 2
+                                                            radius: 7
+                                                            color: capPair.isMod
+                                                                ? root.withAlpha(root.accent, root.isLight ? 0.14 : 0.18)
+                                                                : root.keycapBg
+                                                            border.width: 1
+                                                            border.color: capPair.isMod
+                                                                ? root.withAlpha(root.accent, 0.48)
+                                                                : root.keycapBorder
+
+                                                            Text {
+                                                                id: capLabel
+                                                                anchors.centerIn: parent
+                                                                text: modelData
+                                                                color: capPair.isMod ? root.accent : root.fg
+                                                                font.family: "JetBrainsMono Nerd Font"
+                                                                font.pixelSize: 11
+                                                                font.bold: true
+                                                            }
+                                                        }
+                                                    }
+
+                                                    Text {
+                                                        visible: index < (keycapRepeater.count - 1)
+                                                        text: "+"
+                                                        color: root.faint
+                                                        font.family: "JetBrainsMono Nerd Font"
+                                                        font.pixelSize: 10
+                                                        anchors.verticalCenter: parent.verticalCenter
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        // Title & Command Stack
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            Layout.alignment: Qt.AlignVCenter
+                                            spacing: 2
+
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: modelData.isHeader ? "" : (modelData.data ? modelData.data.title : "")
+                                                color: root.fg
+                                                font.family: "Adwaita Sans"
+                                                font.pixelSize: 13
+                                                font.bold: true
+                                                elide: Text.ElideRight
+                                            }
+
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: modelData.isHeader ? "" : (modelData.data ? modelData.data.action : "")
+                                                color: root.muted
+                                                font.family: "JetBrainsMono Nerd Font"
+                                                font.pixelSize: 10
+                                                elide: Text.ElideRight
+                                            }
+                                        }
+
+                                        // Expandable Group Chip
+                                        Rectangle {
+                                            visible: !!modelData.isGroup
+                                            radius: 9
+                                            color: expandArea.containsMouse
+                                                ? root.withAlpha(root.accent, root.isLight ? 0.22 : 0.26)
+                                                : root.withAlpha(root.accent, root.isLight ? 0.11 : 0.14)
+                                            border.width: 1
+                                            border.color: root.withAlpha(root.accent, 0.35)
+                                            implicitWidth: expandRow.implicitWidth + 16
+                                            implicitHeight: 26
+                                            Behavior on color { ColorAnimation { duration: 120 } }
+
+                                            Row {
+                                                id: expandRow
+                                                anchors.centerIn: parent
+                                                spacing: 6
+
+                                                Text {
+                                                    text: (modelData.data && root.expandedGroups[modelData.data.id]) ? "\uf077" : "\uf078"
+                                                    color: root.accent
+                                                    font.family: "JetBrainsMono Nerd Font"
+                                                    font.pixelSize: 9
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                }
+
+                                                Text {
+                                                    text: (modelData.data && root.expandedGroups[modelData.data.id])
+                                                        ? "Collapse"
+                                                        : ((modelData.data && modelData.data.sub_items ? modelData.data.sub_items.length : 0) + " binds")
+                                                    color: root.accent
+                                                    font.family: "Adwaita Sans"
+                                                    font.pixelSize: 11
+                                                    font.bold: true
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                }
+                                            }
+
+                                            MouseArea {
+                                                id: expandArea
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: {
+                                                    if (modelData.data) {
+                                                        root.toggleGroupExpand(modelData.data.id);
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        // Edit Button Pill
+                                        Rectangle {
+                                            visible: !modelData.isHeader && (modelData.data ? modelData.data.editable : false) && !modelData.isGroup
+                                            radius: 9
+                                            opacity: (rowCard.isHovered || rowCard.isSelected || editArea.containsMouse) ? 1.0 : 0.55
+                                            color: editArea.containsMouse
+                                                ? root.accent
+                                                : root.withAlpha(root.surfaceContainerHigh, 0.85)
+                                            border.width: 1
+                                            border.color: editArea.containsMouse
+                                                ? root.accent
+                                                : root.withAlpha(root.hairline, 0.85)
+                                            implicitWidth: editRow.implicitWidth + 16
+                                            implicitHeight: 26
+                                            Behavior on color { ColorAnimation { duration: 120 } }
+                                            Behavior on opacity { NumberAnimation { duration: 120 } }
+
+                                            Row {
+                                                id: editRow
+                                                anchors.centerIn: parent
+                                                spacing: 5
+
+                                                Text {
+                                                    text: "\uf040"
+                                                    color: editArea.containsMouse ? root.accentFg : root.muted
+                                                    font.family: "JetBrainsMono Nerd Font"
+                                                    font.pixelSize: 10
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                }
+
+                                                Text {
+                                                    text: "Edit"
+                                                    color: editArea.containsMouse ? root.accentFg : root.fg
+                                                    font.family: "Adwaita Sans"
+                                                    font.pixelSize: 11
+                                                    font.bold: true
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                }
+                                            }
+
+                                            MouseArea {
+                                                id: editArea
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: {
+                                                    if (modelData.data)
+                                                        root.startCapture(modelData.data);
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
+                        }
 
-                            // Shortcut Row Delegate
+                        // Empty Search State
+                        Column {
+                            anchors.centerIn: parent
+                            spacing: 10
+                            visible: root.visibleItems.length === 0
+
                             Rectangle {
-                                visible: !modelData.isHeader
-                                anchors.fill: parent
-                                anchors.leftMargin: modelData.isSubItem ? 28 : 0
-                                radius: 8
-                                property bool isSelected: root.selectedIndex === index
-                                property bool isHovered: itemMouse.containsMouse
-                                color: isSelected ? root.itemSelectedBg : (isHovered ? root.itemHoverBg : root.itemBg)
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                width: 52
+                                height: 52
+                                radius: 16
+                                color: root.withAlpha(root.accent, 0.14)
                                 border.width: 1
-                                border.color: isSelected ? root.accent : (isHovered ? root.keycapBorder : root.hairline)
+                                border.color: root.withAlpha(root.accent, 0.35)
 
-                                Behavior on color { ColorAnimation { duration: 100 } }
-                                Behavior on border.color { ColorAnimation { duration: 100 } }
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "\uf002"
+                                    color: root.accent
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: 20
+                                }
+                            }
+
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: "No shortcuts found"
+                                color: root.fg
+                                font.family: "Adwaita Sans"
+                                font.pixelSize: 15
+                                font.bold: true
+                            }
+
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: "Nothing matches \"" + root.query + "\" in " + root.activeCategory + "."
+                                color: root.muted
+                                font.family: "Adwaita Sans"
+                                font.pixelSize: 12
+                            }
+
+                            Rectangle {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                visible: root.query !== "" || root.activeCategory !== "All"
+                                radius: 10
+                                implicitWidth: resetBtnText.implicitWidth + 24
+                                implicitHeight: 32
+                                color: resetBtnArea.containsMouse ? root.accentHover : root.accent
+
+                                Text {
+                                    id: resetBtnText
+                                    anchors.centerIn: parent
+                                    text: "Clear filter"
+                                    color: root.accentFg
+                                    font.family: "Adwaita Sans"
+                                    font.pixelSize: 12
+                                    font.bold: true
+                                }
 
                                 MouseArea {
-                                    id: itemMouse
+                                    id: resetBtnArea
                                     anchors.fill: parent
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
-                                        root.selectedIndex = index;
-                                        if (modelData.isGroup && modelData.data) {
-                                            var cur = !!root.expandedGroups[modelData.data.id];
-                                            var m = Object.assign({}, root.expandedGroups);
-                                            m[modelData.data.id] = !cur;
-                                            root.expandedGroups = m;
-                                        } else if (modelData.data && modelData.data.editable) {
-                                            root.startCapture(modelData.data);
-                                        }
+                                        searchInput.text = "";
+                                        root.activeCategory = "All";
+                                        root.selectFirst();
+                                        searchInput.forceActiveFocus();
                                     }
                                 }
-
-                                RowLayout {
-                                    anchors.fill: parent
-                                    anchors.leftMargin: 12
-                                    anchors.rightMargin: 12
-                                    spacing: 14
-
-                                    // Keycaps Pills
-                                    Row {
-                                        spacing: 4
-                                        Layout.preferredWidth: 260
-                                        Layout.alignment: Qt.AlignVCenter
-
-                                        Repeater {
-                                            id: keycapRepeater
-                                            model: modelData.isHeader ? [] : (modelData.data ? modelData.data.caps : [])
-
-                                            Row {
-                                                spacing: 4
-                                                Rectangle {
-                                                    height: 26
-                                                    radius: 6
-                                                    color: root.keycapBg
-                                                    border.width: 1
-                                                    border.color: root.keycapBorder
-                                                    implicitWidth: capLabel.implicitWidth + 14
-
-                                                    Text {
-                                                        id: capLabel
-                                                        anchors.centerIn: parent
-                                                        text: modelData
-                                                        color: root.fg
-                                                        font.family: "JetBrainsMono Nerd Font"
-                                                        font.pixelSize: 11
-                                                        font.bold: true
-                                                    }
-                                                }
-
-                                                Text {
-                                                    visible: index < (keycapRepeater.count - 1)
-                                                    text: "+"
-                                                    color: root.faint
-                                                    font.family: "JetBrainsMono Nerd Font"
-                                                    font.pixelSize: 11
-                                                    anchors.verticalCenter: parent.verticalCenter
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    // Title & Action Description
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        Layout.alignment: Qt.AlignVCenter
-                                        spacing: 2
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: modelData.isHeader ? "" : (modelData.data ? modelData.data.title : "")
-                                            color: root.fg
-                                            font.family: "Adwaita Sans"
-                                            font.pixelSize: 13
-                                            font.bold: true
-                                            elide: Text.ElideRight
-                                        }
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: modelData.isHeader ? "" : (modelData.data ? modelData.data.action : "")
-                                            color: root.muted
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 10
-                                            elide: Text.ElideRight
-                                        }
-                                    }
-
-                                    // Category Pill
-                                    Rectangle {
-                                        visible: !modelData.isSubItem && !modelData.isHeader
-                                        radius: 6
-                                        color: root.searchBg
-                                        border.width: 1
-                                        border.color: root.hairline
-                                        implicitWidth: catBadge.implicitWidth + 12
-                                        implicitHeight: 22
-
-                                        Text {
-                                            id: catBadge
-                                            anchors.centerIn: parent
-                                            text: modelData.isHeader ? "" : (modelData.data ? modelData.data.category : "")
-                                            color: root.muted
-                                            font.family: "Adwaita Sans"
-                                            font.pixelSize: 10
-                                        }
-                                    }
-
-                                    // Group Expand Button
-                                    Rectangle {
-                                        visible: !!modelData.isGroup
-                                        radius: 6
-                                        color: expandArea.containsMouse ? root.itemHoverBg : root.searchBg
-                                        border.width: 1
-                                        border.color: root.hairline
-                                        implicitWidth: expandText.implicitWidth + 14
-                                        implicitHeight: 24
-
-                                        Row {
-                                            anchors.centerIn: parent
-                                            spacing: 4
-                                            Text {
-                                                id: expandText
-                                                text: (modelData.data && root.expandedGroups[modelData.data.id])
-                                                    ? "▲ Collapse"
-                                                    : "▼ " + (modelData.data && modelData.data.sub_items ? modelData.data.sub_items.length : 0) + " binds"
-                                                color: root.accent
-                                                font.family: "Adwaita Sans"
-                                                font.pixelSize: 10
-                                                font.bold: true
-                                            }
-                                        }
-
-                                        MouseArea {
-                                            id: expandArea
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: {
-                                                if (modelData.data) {
-                                                    var current = !!root.expandedGroups[modelData.data.id];
-                                                    var map = Object.assign({}, root.expandedGroups);
-                                                    map[modelData.data.id] = !current;
-                                                    root.expandedGroups = map;
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    // Edit Button
-                                    Rectangle {
-                                        visible: !modelData.isHeader && (modelData.data ? modelData.data.editable : false) && !modelData.isGroup
-                                        radius: 6
-                                        color: editArea.containsMouse ? root.accent : root.searchBg
-                                        border.width: 1
-                                        border.color: editArea.containsMouse ? root.accent : root.hairline
-                                        implicitWidth: editLabel.implicitWidth + 20
-                                        implicitHeight: 24
-
-                                        Text {
-                                            id: editLabel
-                                            anchors.centerIn: parent
-                                            text: "Edit"
-                                            color: editArea.containsMouse ? "#ffffff" : root.fgSecondary
-                                            font.family: "Adwaita Sans"
-                                            font.pixelSize: 11
-                                            font.bold: true
-                                        }
-
-                                        MouseArea {
-                                            id: editArea
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: {
-                                                if (modelData.data)
-                                                    root.startCapture(modelData.data);
-                                            }
-                                        }
-                                    }
-                                }
-
                             }
-                        }
-                    }
-
-                    // Empty State
-                    Column {
-                        anchors.centerIn: parent
-                        spacing: 8
-                        visible: root.visibleItems.length === 0
-
-                        Text {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: "🔍 No shortcuts found"
-                            color: root.fg
-                            font.family: "Adwaita Sans"
-                            font.pixelSize: 15
-                            font.bold: true
-                        }
-                        Text {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: "No shortcuts match '" + root.query + "'. Try another keyword or category."
-                            color: root.muted
-                            font.family: "Adwaita Sans"
-                            font.pixelSize: 12
                         }
                     }
                 }
 
-                // ------------------------------------------------ Footer
+                // ------------------------------------------------ Footer Hint Bar
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 1
-                    color: root.hairline
+                    color: root.withAlpha(root.hairline, 0.55)
                 }
 
                 RowLayout {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 24
+                    spacing: 12
 
-                    Text {
-                        text: "Click any keybind or press Enter to edit"
-                        color: root.faint
-                        font.family: "Adwaita Sans"
-                        font.pixelSize: 11
+                    Row {
+                        spacing: 7
+                        Rectangle {
+                            width: 6
+                            height: 6
+                            radius: 3
+                            anchors.verticalCenter: parent.verticalCenter
+                            color: root.accent
+                        }
+                        Text {
+                            text: "Click any shortcut or press Enter to rebind"
+                            color: root.muted
+                            font.family: "Adwaita Sans"
+                            font.pixelSize: 11
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
                     }
 
                     Item { Layout.fillWidth: true }
 
                     Row {
-                        spacing: 16
+                        spacing: 14
 
-                        Text {
-                            text: "↑↓ Navigate"
-                            color: root.faint
-                            font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: 10
-                        }
-                        Text {
-                            text: "Enter Edit"
-                            color: root.faint
-                            font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: 10
-                        }
-                        Text {
-                            text: "Esc Close"
-                            color: root.faint
-                            font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: 10
+                        Repeater {
+                            model: [
+                                { key: "↑↓", label: "Navigate" },
+                                { key: "Tab", label: "Category" },
+                                { key: "Enter", label: "Edit" },
+                                { key: "Esc", label: "Close" }
+                            ]
+
+                            Row {
+                                spacing: 5
+                                Rectangle {
+                                    radius: 5
+                                    color: root.keycapBg
+                                    border.width: 1
+                                    border.color: root.withAlpha(root.hairline, 0.9)
+                                    implicitWidth: hintKey.implicitWidth + 10
+                                    implicitHeight: 20
+                                    anchors.verticalCenter: parent.verticalCenter
+
+                                    Text {
+                                        id: hintKey
+                                        anchors.centerIn: parent
+                                        text: modelData.key
+                                        color: root.fg
+                                        font.family: "JetBrainsMono Nerd Font"
+                                        font.pixelSize: 9
+                                        font.bold: true
+                                    }
+                                }
+                                Text {
+                                    text: modelData.label
+                                    color: root.faint
+                                    font.family: "Adwaita Sans"
+                                    font.pixelSize: 11
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            // ------------------------------------------------ Key Capture Overlay
+            // ------------------------------------------------ Key Capture Floating Modal
             Rectangle {
                 id: captureOverlay
                 visible: root.isCapturing
                 anchors.fill: parent
-                color: root.cardBg
-                radius: 8
-                border.width: 2
-                border.color: root.accent
+                radius: 20
+                color: root.isLight ? Qt.rgba(0, 0, 0, 0.28) : Qt.rgba(0, 0, 0, 0.64)
 
-                ColumnLayout {
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: root.cancelCapture()
+                }
+
+                Rectangle {
                     anchors.centerIn: parent
-                    spacing: 20
-                    width: Math.min(parent.width - 80, 560)
+                    width: Math.min(parent.width - 64, 540)
+                    implicitHeight: captureCol.implicitHeight + 56
+                    radius: 18
+                    color: root.surface
+                    border.width: 1
+                    border.color: root.withAlpha(root.accent, 0.65)
 
-                    // Recording indicator
-                    RowLayout {
-                        Layout.alignment: Qt.AlignHCenter
-                        spacing: 8
+                    MouseArea { anchors.fill: parent }
 
-                        Rectangle {
-                            width: 10
-                            height: 10
-                            radius: 5
-                            color: root.accent
-
-                            SequentialAnimation on opacity {
-                                loops: Animation.Infinite
-                                running: root.isCapturing
-                                NumberAnimation { to: 0.3; duration: 600; easing.type: Easing.InOutQuad }
-                                NumberAnimation { to: 1.0; duration: 600; easing.type: Easing.InOutQuad }
-                            }
-                        }
-
-                        Text {
-                            text: "LISTENING FOR NEW SHORTCUT"
-                            color: root.accent
-                            font.family: "Adwaita Sans"
-                            font.pixelSize: 12
-                            font.bold: true
-                            font.letterSpacing: 1.5
-                        }
-                    }
-
-                    // Target action title
-                    Text {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: root.editingItem ? root.editingItem.title : ""
-                        color: root.fg
-                        font.family: "Adwaita Sans"
-                        font.pixelSize: 18
-                        font.bold: true
-                        horizontalAlignment: Text.AlignHCenter
-                    }
-
-                    Text {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: root.editingItem ? ("Current binding: " + root.editingItem.display) : ""
-                        color: root.muted
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 12
-                    }
-
-                    // Live Keycap Box
                     Rectangle {
-                        Layout.alignment: Qt.AlignHCenter
-                        Layout.preferredWidth: Math.max(300, keycapRow.implicitWidth + 40)
-                        Layout.preferredHeight: 72
-                        radius: 12
-                        color: root.searchBg
-                        border.width: 2
-                        border.color: root.accent
+                        anchors.top: parent.top
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        height: 70
+                        radius: 18
+                        gradient: Gradient {
+                            GradientStop { position: 0.0; color: root.withAlpha(root.accent, root.isLight ? 0.14 : 0.14) }
+                            GradientStop { position: 1.0; color: "transparent" }
+                        }
+                    }
 
-                        Row {
-                            id: keycapRow
-                            anchors.centerIn: parent
-                            spacing: 8
+                    ColumnLayout {
+                        id: captureCol
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.margins: 28
+                        spacing: 18
 
-                            Repeater {
-                                model: root.heldMods
+                        // Pulsing Recording Badge
+                        Rectangle {
+                            Layout.alignment: Qt.AlignHCenter
+                            radius: 14
+                            color: root.withAlpha(root.accent, 0.14)
+                            border.width: 1
+                            border.color: root.withAlpha(root.accent, 0.42)
+                            implicitWidth: recRow.implicitWidth + 24
+                            implicitHeight: 28
 
-                                Row {
-                                    spacing: 8
+                            Row {
+                                id: recRow
+                                anchors.centerIn: parent
+                                spacing: 8
+
+                                Item {
+                                    width: 12
+                                    height: 12
+                                    anchors.verticalCenter: parent.verticalCenter
+
                                     Rectangle {
-                                        height: 38
-                                        radius: 8
-                                        color: root.keycapBg
-                                        border.width: 1
-                                        border.color: root.accent
-                                        implicitWidth: modLabel.implicitWidth + 20
-
-                                        Text {
-                                            id: modLabel
-                                            anchors.centerIn: parent
-                                            text: modelData
-                                            color: root.fg
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 14
-                                            font.bold: true
+                                        anchors.centerIn: parent
+                                        width: 12
+                                        height: 12
+                                        radius: 6
+                                        color: root.withAlpha(root.accent, 0.35)
+                                        SequentialAnimation on scale {
+                                            loops: Animation.Infinite
+                                            running: root.isCapturing
+                                            NumberAnimation { to: 1.5; duration: 650; easing.type: Easing.InOutQuad }
+                                            NumberAnimation { to: 1.0; duration: 650; easing.type: Easing.InOutQuad }
                                         }
                                     }
 
-                                    Text {
-                                        text: "+"
-                                        color: root.muted
-                                        font.pixelSize: 14
-                                        anchors.verticalCenter: parent.verticalCenter
+                                    Rectangle {
+                                        anchors.centerIn: parent
+                                        width: 7
+                                        height: 7
+                                        radius: 4
+                                        color: root.accent
+                                    }
+                                }
+
+                                Text {
+                                    text: "LISTENING FOR SHORTCUT"
+                                    color: root.accent
+                                    font.family: "Adwaita Sans"
+                                    font.pixelSize: 11
+                                    font.bold: true
+                                    font.letterSpacing: 1.3
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+                            }
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 4
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: root.editingItem ? root.editingItem.title : ""
+                                color: root.fg
+                                font.family: "Adwaita Sans"
+                                font.pixelSize: 19
+                                font.bold: true
+                                horizontalAlignment: Text.AlignHCenter
+                                wrapMode: Text.Wrap
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: root.editingItem ? ("Current: " + root.editingItem.display) : ""
+                                color: root.muted
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 12
+                                horizontalAlignment: Text.AlignHCenter
+                            }
+                        }
+
+                        // Live Keycap Stage
+                        Rectangle {
+                            Layout.alignment: Qt.AlignHCenter
+                            Layout.preferredWidth: Math.max(320, keycapRow.implicitWidth + 44)
+                            Layout.preferredHeight: 74
+                            radius: 14
+                            color: root.surfaceContainer
+                            border.width: 1.5
+                            border.color: root.withAlpha(root.accent, 0.65)
+
+                            Row {
+                                id: keycapRow
+                                anchors.centerIn: parent
+                                spacing: 8
+
+                                Repeater {
+                                    model: root.heldMods
+
+                                    Row {
+                                        spacing: 8
+
+                                        Item {
+                                            implicitWidth: modLabel.implicitWidth + 24
+                                            implicitHeight: 40
+
+                                            Rectangle {
+                                                anchors.fill: parent
+                                                anchors.topMargin: 2
+                                                radius: 9
+                                                color: root.withAlpha(root.accent, 0.42)
+                                            }
+                                            Rectangle {
+                                                anchors.fill: parent
+                                                anchors.bottomMargin: 2
+                                                radius: 9
+                                                color: root.withAlpha(root.accent, 0.22)
+                                                border.width: 1
+                                                border.color: root.accent
+
+                                                Text {
+                                                    id: modLabel
+                                                    anchors.centerIn: parent
+                                                    text: modelData
+                                                    color: root.accent
+                                                    font.family: "JetBrainsMono Nerd Font"
+                                                    font.pixelSize: 14
+                                                    font.bold: true
+                                                }
+                                            }
+                                        }
+
+                                        Text {
+                                            text: "+"
+                                            color: root.muted
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.pixelSize: 14
+                                            anchors.verticalCenter: parent.verticalCenter
+                                        }
+                                    }
+                                }
+
+                                Item {
+                                    implicitWidth: keyPrompt.implicitWidth + 24
+                                    implicitHeight: 40
+
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        anchors.topMargin: 2
+                                        radius: 9
+                                        color: root.keycapShadow
+                                    }
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        anchors.bottomMargin: 2
+                                        radius: 9
+                                        color: root.keycapBg
+                                        border.width: 1
+                                        border.color: root.keycapBorder
+
+                                        Text {
+                                            id: keyPrompt
+                                            anchors.centerIn: parent
+                                            text: "Press key…"
+                                            color: root.muted
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.pixelSize: 13
+                                        }
                                     }
                                 }
                             }
-
-                            // Awaiting final key indicator
-                            Rectangle {
-                                height: 38
-                                radius: 8
-                                color: root.keycapBg
-                                border.width: 1
-                                border.color: root.keycapBorder
-                                implicitWidth: keyPrompt.implicitWidth + 20
-
-                                Text {
-                                    id: keyPrompt
-                                    anchors.centerIn: parent
-                                    text: "Press key..."
-                                    color: root.faint
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 13
-                                }
-                            }
                         }
-                    }
-
-                    Text {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: "Press modifiers (Super, Ctrl, Alt, Shift) then any non-modifier key to complete.\nNormal desktop shortcuts are inhibited during capture."
-                        color: root.muted
-                        font.family: "Adwaita Sans"
-                        font.pixelSize: 12
-                        horizontalAlignment: Text.AlignHCenter
-                    }
-
-                    // Cancel button
-                    Rectangle {
-                        Layout.alignment: Qt.AlignHCenter
-                        width: 120
-                        height: 34
-                        radius: 8
-                        color: cancelArea.containsMouse ? root.itemHoverBg : root.searchBg
-                        border.width: 1
-                        border.color: root.hairline
 
                         Text {
-                            anchors.centerIn: parent
-                            text: "Cancel (Esc)"
-                            color: root.fg
+                            Layout.fillWidth: true
+                            text: "Hold modifiers (Super, Ctrl, Alt, Shift) then press any key.\nCompositor shortcuts are safely inhibited while listening."
+                            color: root.muted
                             font.family: "Adwaita Sans"
                             font.pixelSize: 12
-                            font.bold: true
+                            horizontalAlignment: Text.AlignHCenter
+                            wrapMode: Text.Wrap
                         }
 
-                        MouseArea {
-                            id: cancelArea
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.cancelCapture()
+                        Rectangle {
+                            Layout.alignment: Qt.AlignHCenter
+                            Layout.preferredWidth: 132
+                            Layout.preferredHeight: 36
+                            radius: 10
+                            color: cancelArea.containsMouse ? root.hoverBg : root.surfaceContainer
+                            border.width: 1
+                            border.color: root.hairline
+                            Behavior on color { ColorAnimation { duration: 120 } }
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: "Cancel (Esc)"
+                                color: root.fg
+                                font.family: "Adwaita Sans"
+                                font.pixelSize: 12
+                                font.bold: true
+                            }
+
+                            MouseArea {
+                                id: cancelArea
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.cancelCapture()
+                            }
                         }
                     }
                 }
@@ -1332,6 +1886,15 @@ ShellRoot {
                 anchors.fill: parent
                 conflict: root.conflictData
                 accent: root.accent
+                accentFg: root.accentFg
+                surface: root.surface
+                surfaceContainer: root.surfaceContainer
+                hoverBg: root.hoverBg
+                fg: root.fg
+                muted: root.muted
+                hairline: root.hairline
+                warningColor: root.warning
+                isLight: root.isLight
                 onCanceled: root.cancelConflict()
                 onResolved: function(mode) {
                     var data = root.conflictData;
@@ -1341,34 +1904,38 @@ ShellRoot {
                 }
             }
 
-            // ------------------------------------------------ Toast Banner
+            // ------------------------------------------------ Floating Toast Banner
             Rectangle {
                 anchors.bottom: parent.bottom
-                anchors.bottomMargin: 20
+                anchors.bottomMargin: root.toastVisible ? 22 : 10
                 anchors.horizontalCenter: parent.horizontalCenter
-                implicitWidth: toastRow.implicitWidth + 28
+                implicitWidth: toastRow.implicitWidth + 30
                 implicitHeight: 38
                 radius: 19
-                color: root.toastType === "success" ? "#1b3326" : (root.toastType === "error" ? "#3b1a1a" : "#22222e")
-                border.width: 1
-                border.color: root.toastType === "success" ? root.successColor : (root.toastType === "error" ? root.errorColor : root.accent)
+                color: root.surfaceContainer
+                border.width: 1.5
+                border.color: root.toastType === "success"
+                    ? root.successColor
+                    : (root.toastType === "error" ? root.errorColor : root.accent)
                 visible: root.toastVisible
                 opacity: root.toastVisible ? 1 : 0
 
-                Behavior on opacity {
-                    NumberAnimation { duration: 150 }
-                }
+                Behavior on opacity { NumberAnimation { duration: 160 } }
+                Behavior on anchors.bottomMargin { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
 
                 Row {
                     id: toastRow
                     anchors.centerIn: parent
-                    spacing: 8
+                    spacing: 9
 
                     Text {
-                        text: root.toastType === "success" ? "✓" : (root.toastType === "error" ? "✕" : "ℹ")
-                        color: root.toastType === "success" ? root.successColor : (root.toastType === "error" ? root.errorColor : root.accent)
-                        font.pixelSize: 13
-                        font.bold: true
+                        text: root.toastType === "success" ? "\uf00c" : (root.toastType === "error" ? "\uf00d" : "\uf05a")
+                        color: root.toastType === "success"
+                            ? root.successColor
+                            : (root.toastType === "error" ? root.errorColor : root.accent)
+                        font.family: "JetBrainsMono Nerd Font"
+                        font.pixelSize: 12
+                        anchors.verticalCenter: parent.verticalCenter
                     }
 
                     Text {
@@ -1377,6 +1944,7 @@ ShellRoot {
                         font.family: "Adwaita Sans"
                         font.pixelSize: 12
                         font.bold: true
+                        anchors.verticalCenter: parent.verticalCenter
                     }
                 }
             }
@@ -1400,10 +1968,7 @@ ShellRoot {
             var item = visibleItems[selectedIndex];
             if (item && !item.isHeader) {
                 if (item.isGroup && item.data) {
-                    var cur = !!expandedGroups[item.data.id];
-                    var m = Object.assign({}, expandedGroups);
-                    m[item.data.id] = !cur;
-                    expandedGroups = m;
+                    toggleGroupExpand(item.data.id);
                 } else if (item.data && item.data.editable) {
                     startCapture(item.data);
                 }
