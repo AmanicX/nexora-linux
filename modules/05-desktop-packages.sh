@@ -138,6 +138,7 @@ install_nexora_shell() {
         jemalloc libglvnd libical libjxl libpipewire libqalculate librsvg
         libsecret libsndfile libsodium libwebp libwireplumber libxkbcommon
         libxml2 md4c pam polkit pango sdbus-cpp tomlplusplus wayland
+        nlohmann-json stb
     )
 
     step_info "Installing Nexora Shell build and runtime dependencies..."
