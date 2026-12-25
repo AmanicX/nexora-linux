@@ -187,6 +187,51 @@ install_nexora_shell() {
     step_success "Nexora Shell installed to /usr/local/bin/nexora-shell"
 }
 
+read_gpu_choice() {
+    local choice="4"
+    if [[ -r /dev/tty ]]; then
+        read -r choice </dev/tty || choice="4"
+    fi
+    printf '%s\n' "${choice}"
+}
+
+select_gpu_vendor() {
+    # Explicitly ask for the GPU vendor instead of guessing from lspci.
+    # Sets SELECTED_GPU_VENDOR to intel|amd|nvidia|none.
+    # OPT_GPU_VENDOR can supply a non-interactive override with the same values.
+    SELECTED_GPU_VENDOR="none"
+    if [[ -n "${OPT_GPU_VENDOR:-}" ]]; then
+        case "${OPT_GPU_VENDOR,,}" in
+            intel|amd|nvidia|none)
+                SELECTED_GPU_VENDOR="${OPT_GPU_VENDOR,,}"
+                return 0
+                ;;
+            *)
+                step_error "Invalid OPT_GPU_VENDOR '${OPT_GPU_VENDOR}' (expected intel, amd, nvidia, or none)."
+                return 1
+                ;;
+        esac
+    fi
+    if [[ "${OPT_NON_INTERACTIVE:-0}" == "1" ]]; then
+        return 0
+    fi
+
+    printf "\n  Select your GPU vendor for driver packages:\n"
+    printf "    1) Intel\n"
+    printf "    2) AMD\n"
+    printf "    3) NVIDIA\n"
+    printf "    4) None / unsure (skip vendor drivers)\n"
+    local choice
+    printf "  Selection [1-4, default 4]: "
+    choice="$(read_gpu_choice)"
+    case "${choice,,}" in
+        1|intel) SELECTED_GPU_VENDOR="intel" ;;
+        2|amd) SELECTED_GPU_VENDOR="amd" ;;
+        3|nvidia) SELECTED_GPU_VENDOR="nvidia" ;;
+        *) SELECTED_GPU_VENDOR="none" ;;
+    esac
+}
+
 run_desktop_packages() {
     step_header 6 14 "Core Desktop Packages & Dependencies"
     export INSTALL_NVIDIA_DKMS=0
@@ -277,42 +322,48 @@ run_desktop_packages() {
         plymouth
     )
 
-    # 2. GPU Driver Additions based on Hardware Detection
-    if [[ "${DETECTED_GPU_VENDOR}" == "amd" ]]; then
+    # 2. GPU Driver Additions based on User Selection
+    select_gpu_vendor || return 1
+    local gpu_vendor="${SELECTED_GPU_VENDOR}"
+    if [[ "${gpu_vendor}" == "amd" ]]; then
         step_info "Configuring AMD Radeon graphics packages..."
         pacman_packages+=(vulkan-radeon libva-utils)
         # Add 32-bit driver if multilib is available
         if pacman -Si lib32-vulkan-radeon >/dev/null 2>&1; then
             pacman_packages+=(lib32-vulkan-radeon)
         fi
-    elif [[ "${DETECTED_GPU_VENDOR}" == "intel" ]]; then
+    elif [[ "${gpu_vendor}" == "intel" ]]; then
         step_info "Configuring Intel graphics packages..."
         pacman_packages+=(vulkan-intel intel-media-driver)
         if pacman -Si lib32-vulkan-intel >/dev/null 2>&1; then
             pacman_packages+=(lib32-vulkan-intel)
         fi
-    elif [[ "${DETECTED_GPU_VENDOR}" == "nvidia" ]]; then
-        step_info "Detected NVIDIA graphics hardware."
+    elif [[ "${gpu_vendor}" == "nvidia" ]]; then
+        step_info "NVIDIA GPU selected."
         local driver=nvidia-dkms headers
         if ! pacman -Si "${driver}" >/dev/null 2>&1; then
             driver=nvidia-open-dkms
         fi
-        step_warn "Current repository NVIDIA drivers do not support every GPU generation. Legacy GPUs need a matching legacy driver."
-        if ask_confirm "Install ${driver} only if it supports your GPU (otherwise keep your current driver)?" "n"; then
+        step_warn "Current repository NVIDIA drivers do not support every GPU generation. Legacy GTX 10 series or older GPUs need the 580xx AUR driver."
+        if ask_confirm "Do you have a legacy NVIDIA GTX 10 series or older GPU?" "n"; then
             if ! headers="$(nvidia_kernel_headers)"; then
                 return 1
             fi
             local -a header_packages=()
             mapfile -t header_packages <<< "${headers}"
+            configure_legacy_nvidia_580xx || return 1
             export INSTALL_NVIDIA_DKMS=1
             pacman_packages+=(egl-wayland "${header_packages[@]}")
-            if ask_confirm "Do you need the legacy 580xx NVIDIA driver (AUR-only)?" "n"; then
-                configure_legacy_nvidia_580xx || return 1
-            else
-                pacman_packages+=("${driver}" nvidia-utils)
-                if pacman -Si lib32-nvidia-utils >/dev/null 2>&1; then
-                    pacman_packages+=(lib32-nvidia-utils)
-                fi
+        elif ask_confirm "Install ${driver} only if it supports your GPU (otherwise keep your current driver)?" "n"; then
+            if ! headers="$(nvidia_kernel_headers)"; then
+                return 1
+            fi
+            local -a header_packages=()
+            mapfile -t header_packages <<< "${headers}"
+            pacman_packages+=("${driver}" nvidia-utils egl-wayland "${header_packages[@]}")
+            export INSTALL_NVIDIA_DKMS=1
+            if pacman -Si lib32-nvidia-utils >/dev/null 2>&1; then
+                pacman_packages+=(lib32-nvidia-utils)
             fi
         fi
     fi

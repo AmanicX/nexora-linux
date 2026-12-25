@@ -66,23 +66,9 @@ run_detect() {
     step_info "Processor: ${CPU_MODEL}"
     step_info "Memory: ${TOTAL_RAM_MB} MB RAM"
 
-    # 4. GPU Detection
-    DETECTED_GPU_VENDOR="unknown"
-    DETECTED_GPU_NAME=""
-    if command -v lspci >/dev/null 2>&1; then
-        VGA_INFO="$(lspci | grep -E "VGA|3D|Display" || true)"
-        if echo "${VGA_INFO}" | grep -iq "nvidia"; then
-            DETECTED_GPU_VENDOR="nvidia"
-        elif echo "${VGA_INFO}" | grep -iq "advanced micro devices\|amd\|ati"; then
-            DETECTED_GPU_VENDOR="amd"
-        elif echo "${VGA_INFO}" | grep -iq "intel"; then
-            DETECTED_GPU_VENDOR="intel"
-        elif echo "${VGA_INFO}" | grep -iq "vmware\|virtio\|qemu\|virtualbox"; then
-            DETECTED_GPU_VENDOR="vm"
-        fi
-        DETECTED_GPU_NAME="$(echo "${VGA_INFO}" | head -n1 | cut -d: -f3- | sed 's/^[ \t]*//')"
-    fi
-    step_info "Graphics: ${DETECTED_GPU_VENDOR^^} (${DETECTED_GPU_NAME:-Generic Display})"
+    # 4. GPU vendor is selected interactively in modules/05-desktop-packages.sh
+    #    so users can explicitly choose Intel, AMD, NVIDIA, or skip drivers.
+    step_info "Graphics: select your GPU vendor during package installation"
 
     # 5. Bootloader Detection
     DETECTED_BOOTLOADER="unknown"
@@ -98,6 +84,6 @@ run_detect() {
     step_info "Display Manager: ${DETECTED_DM}"
 
     # Export variables
-    export IS_ARCH_COMPATIBLE DETECTED_GPU_VENDOR DETECTED_BOOTLOADER DETECTED_DM
+    export IS_ARCH_COMPATIBLE DETECTED_BOOTLOADER DETECTED_DM
     step_success "Hardware and system detection complete"
 }

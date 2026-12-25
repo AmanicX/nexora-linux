@@ -1,5 +1,21 @@
 # Changelog
 
+## v3.0.9 — Interactive GPU vendor selection & legacy GTX 10-series prompt
+
+- Remove automatic `lspci` GPU vendor detection from `modules/00-detect.sh` and
+  replace it with an explicit choice in `modules/05-desktop-packages.sh`:
+  `1) Intel`, `2) AMD`, `3) NVIDIA`, `4) None / unsure (skip vendor drivers)`.
+  `OPT_GPU_VENDOR` provides a non-interactive override; `--yes` defaults to
+  skipping vendor drivers.
+- When NVIDIA is selected, ask whether the GPU is a legacy **GTX 10 series or
+  older** model. If yes, install the AUR-only `nvidia-580xx-dkms`,
+  `nvidia-580xx-utils` (and `lib32-nvidia-580xx-utils` when multilib is
+  available) instead of the official `nvidia-dkms`/`nvidia-utils` packages.
+  Kernel-header and DKMS build verification still apply. Newer NVIDIA GPUs keep
+  the existing official driver confirmation and checks.
+- Add regression tests for interactive vendor selection, non-interactive
+  defaults, AMD/Intel package branches, and the GTX 10-series 580xx AUR path.
+
 ## v3.0.8 — Multi-OS GRUB detection, legacy NVIDIA 580xx support & paru default
 
 - Add `configure_grub_menu_defaults` in `modules/09-grub.sh`: install `os-prober`

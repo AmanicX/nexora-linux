@@ -71,8 +71,8 @@ class PackageTests(unittest.TestCase):
     def test_nvidia_install_passes_headers_and_checks_module_builds(self):
         script = """
             source modules/05-desktop-packages.sh
-            DETECTED_GPU_VENDOR=nvidia AUR_HELPER=unused
-            ask_confirm() { [[ "$1" == *"legacy 580xx"* ]] && return 1; return 0; }
+            OPT_GPU_VENDOR=nvidia AUR_HELPER=unused
+            ask_confirm() { [[ "$1" == *"GTX 10 series"* ]] && return 1; return 0; }
             pacman() { return 0; }
             sudo() { echo "INSTALL $*"; }
             nvidia_kernel_headers() { echo linux-fixture-headers; }
@@ -88,8 +88,8 @@ class PackageTests(unittest.TestCase):
     def test_declined_nvidia_install_does_not_use_inherited_driver_flag(self):
         script = """
             source modules/05-desktop-packages.sh
-            DETECTED_GPU_VENDOR=nvidia AUR_HELPER=unused INSTALL_NVIDIA_DKMS=1
-            ask_confirm() { [[ "$2" == y ]]; }
+            OPT_GPU_VENDOR=nvidia AUR_HELPER=unused INSTALL_NVIDIA_DKMS=1
+            ask_confirm() { return 1; }
             pacman() { return 0; }
             sudo() { echo "INSTALL $*"; }
             verify_nvidia_modules() { echo UNEXPECTED_DRIVER_CHECK; return 1; }
@@ -104,8 +104,8 @@ class PackageTests(unittest.TestCase):
     def test_legacy_nvidia_580xx_driver_uses_aur_helper(self):
         script = """
             source modules/05-desktop-packages.sh
-            DETECTED_GPU_VENDOR=nvidia AUR_HELPER=aur_helper
-            ask_confirm() { return 0; }
+            OPT_GPU_VENDOR=nvidia AUR_HELPER=aur_helper
+            ask_confirm() { [[ "$1" == *"GTX 10 series"* ]]; }
             pacman() { [[ "$1" != -Si || "$2" != lib32-nvidia-utils ]]; }
             sudo() { echo "INSTALL $*"; }
             aur_helper() { echo "AUR $*"; }
@@ -132,6 +132,40 @@ class PackageTests(unittest.TestCase):
         self.assertIn("linux-headers", pacman_line)
         self.assertIn("MODULE_BUILD_CHECKED", result.stdout)
 
+    def test_gpu_vendor_is_selected_interactively(self):
+        for choice, expected in (("1", "intel"), ("2", "amd"), ("3", "nvidia"), ("", "none")):
+            with self.subTest(choice=choice):
+                script = """
+                    source modules/05-desktop-packages.sh
+                    read_gpu_choice() { printf '%s\\n' "$CHOICE_VALUE"; }
+                """ + LOGGING + f'\nCHOICE_VALUE="{choice}"; select_gpu_vendor; echo "$SELECTED_GPU_VENDOR"\n'
+                result = subprocess.run(["bash", "-c", script], cwd=ROOT, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertTrue(result.stdout.strip().splitlines()[-1].endswith(expected))
+                self.assertIn("Select your GPU vendor", result.stdout)
+
+    def test_non_interactive_install_skips_vendor_drivers_by_default(self):
+        script = "source modules/05-desktop-packages.sh\nOPT_NON_INTERACTIVE=1\nselect_gpu_vendor\necho \"$SELECTED_GPU_VENDOR\"\n"
+        result = subprocess.run(["bash", "-c", script], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "none")
+
+    def test_amd_and_intel_vendor_packages_follow_user_selection(self):
+        for vendor, package in (("amd", "vulkan-radeon"), ("intel", "vulkan-intel")):
+            with self.subTest(vendor=vendor):
+                script = f"""
+                    source modules/05-desktop-packages.sh
+                    OPT_GPU_VENDOR={vendor} AUR_HELPER=aur_helper
+                    pacman() {{ return 1; }}
+                    sudo() {{ echo "INSTALL $*"; }}
+                    aur_helper() {{ echo "AUR $*"; }}
+                    install_nexora_shell() {{ :; }}
+                    install_optional_winexe_runners() {{ :; }}
+                """ + LOGGING + "\nrun_desktop_packages\n"
+                result = subprocess.run(["bash", "-c", script], cwd=ROOT, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(package, result.stdout)
+
     def test_aur_helper_prefers_paru_over_yay(self):
         script = """
             source modules/03-aur-helper.sh
@@ -151,7 +185,7 @@ class PackageTests(unittest.TestCase):
     def test_luciole_installs_from_aur_when_not_in_official_repos(self):
         script = """
             source modules/05-desktop-packages.sh
-            DETECTED_GPU_VENDOR=none AUR_HELPER=aur_helper
+            OPT_GPU_VENDOR=none AUR_HELPER=aur_helper
             pacman() { [[ "$1" != -Si || "$2" != luciole ]]; }
             sudo() { echo "PACMAN $*"; }
             aur_helper() { echo "AUR $*"; }
