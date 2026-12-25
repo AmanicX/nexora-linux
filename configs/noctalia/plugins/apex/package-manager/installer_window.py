@@ -5,7 +5,6 @@ import json
 from pathlib import Path
 import subprocess
 import sys
-import threading
 import time
 
 import gi
@@ -14,6 +13,10 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Gio, GLib, Gtk
 
 BACKEND = str(Path(__file__).with_name("backend.py"))
+
+
+def format_names(names):
+    return "\n".join(names)
 
 
 class Installer:
@@ -28,6 +31,8 @@ class Installer:
         self.action = "Remove" if selection["mode"] == "remove" else "Install"
         self.names = selection.get("targets") or [selection["name"]]
         self.completed = False
+        self.progress_determinate = False
+        self.progress_total = len(self.names)
 
         self.window = Gtk.ApplicationWindow(application=application)
         application.hold()
@@ -53,9 +58,9 @@ class Installer:
             f"window.apex-installer > box {{ background-color: rgb({r},{g},{b}); }}"
             ".apex-installer .heading { font-size: 22px; font-weight: 700; }"
             f".apex-installer .package-details {{"
-            f" background-color: rgba({r},{g},{b},0.7);"
-            f" border: 1px solid {accent}; border-radius: 12px;"
-            f" padding: 12px; color: {foreground}; }}"
+            f" background-color: rgba(255,255,255,0.06);"
+            f" border-radius: 10px; padding: 12px; color: {foreground}; }}"
+            ".apex-installer .progress-count { font-weight: 600; }"
             f".apex-installer progressbar progress {{ background-color: {accent};"
             f" border-radius: 6px; min-height: 6px; }}"
             ".apex-installer progressbar trough { min-height: 6px; border-radius: 6px; }"
@@ -82,17 +87,16 @@ class Installer:
         subtitle.add_css_class("dim-label")
         box.append(subtitle)
 
-        self.details = Gtk.Label(label="Checking package details…", xalign=0, wrap=True)
+        self.details = Gtk.Label(label=format_names(self.names), xalign=0, wrap=True)
         self.details.set_selectable(True)
         self.details.add_css_class("package-details")
         details_scroll = Gtk.ScrolledWindow()
         details_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        details_scroll.set_min_content_height(72)
-        details_scroll.set_max_content_height(150)
+        details_scroll.set_min_content_height(min(len(self.names), 6) * 26 + 16)
+        details_scroll.set_max_content_height(172)
         details_scroll.set_child(self.details)
         if selection["category"] in {"repo", "aur"} and selection["mode"] == "install":
             box.append(details_scroll)
-            threading.Thread(target=self.load_details, daemon=True).start()
 
         self.name = None
         self.url = None
@@ -131,6 +135,16 @@ class Installer:
             xalign=0, wrap=True,
         )
         box.append(self.status)
+        progress_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        box.append(progress_row)
+        self.count_label = Gtk.Label(label="", xalign=0)
+        self.count_label.add_css_class("progress-count")
+        self.count_label.set_hexpand(True)
+        progress_row.append(self.count_label)
+        self.percent_label = Gtk.Label(label="", xalign=1)
+        progress_row.append(self.percent_label)
+        progress_row.set_visible(False)
+        self.progress_row = progress_row
         self.progress = Gtk.ProgressBar()
         self.progress.set_show_text(False)
         self.progress.set_visible(False)
@@ -156,36 +170,6 @@ class Installer:
         )
         self.window.add_controller(shortcuts)
         self.window.present()
-
-    def load_details(self):
-        try:
-            result = subprocess.run(
-                [sys.executable, BACKEND, "details", self.selection["category"],
-                 " ".join(self.names)],
-                capture_output=True, text=True, timeout=25, check=True,
-            )
-            details = json.loads(result.stdout)
-        except (OSError, ValueError, subprocess.SubprocessError):
-            details = [{"name": name} for name in self.names]
-        GLib.idle_add(self.render_details, details)
-
-    def render_details(self, details):
-        lines = []
-        for item in details:
-            summary = item["name"]
-            if item.get("version"):
-                summary += f"  ·  {item['version']}"
-            if item.get("download"):
-                summary += f"  ·  Download {item['download']}"
-            lines.append(summary)
-            if item.get("description"):
-                lines.append(f"  {item['description']}")
-        if self.selection["category"] == "repo":
-            lines.append("Download size is per package; dependencies may add more.")
-        else:
-            lines.append("AUR download/build size is not available before installation.")
-        self.details.set_label("\n".join(lines))
-        return False
 
     def notify(self, message):
         subprocess.Popen(["notify-send", "-a", "Noctalia package manager", message])
@@ -235,6 +219,11 @@ class Installer:
             else "Waiting for authorization… Use the password popup when prompted."
         )
         self.progress.set_fraction(0)
+        self.progress_determinate = False
+        if self.selection["mode"] == "install" and self.selection["category"] in {"repo", "aur", "tui"}:
+            self.count_label.set_label(f"Installed 0 of {len(self.names)} apps")
+            self.percent_label.set_label("0%")
+            self.progress_row.set_visible(True)
         self.progress.set_visible(True)
         self.confirm_button.set_sensitive(False)
         self.confirm_button.set_visible(False)
@@ -244,6 +233,7 @@ class Installer:
         except OSError as exc:
             self.running = False
             self.progress.set_visible(False)
+            self.progress_row.set_visible(False)
             self.confirm_button.set_sensitive(True)
             self.confirm_button.set_visible(True)
             self.status.set_label(f"Could not start installation: {exc}")
@@ -258,7 +248,8 @@ class Installer:
     def poll(self):
         if not self.running:
             return False
-        self.progress.pulse()
+        if not self.progress_determinate:
+            self.progress.pulse()
         if not self.status_path or not self.status_path.exists():
             return True
         try:
@@ -266,6 +257,17 @@ class Installer:
         except (OSError, ValueError):
             return True
         if result.get("status") == "running":
+            done = result.get("progress_done")
+            total = result.get("progress_total")
+            if (isinstance(done, int) and not isinstance(done, bool)
+                    and isinstance(total, int) and not isinstance(total, bool)
+                    and 0 < total <= len(self.names) and 0 <= done < total):
+                self.progress_total = total
+                self.count_label.set_label(f"Installed {done} of {total} apps")
+                self.percent_label.set_label(f"{done * 100 // total}%")
+                if done:
+                    self.progress_determinate = True
+                    self.progress.set_fraction(done / total)
             message = result.get("message")
             if message:
                 self.status.set_label(message)
@@ -283,6 +285,9 @@ class Installer:
             self.title.set_label(f"{self.action} complete")
             self.status.set_label(f"{label} {'installed' if self.action == 'Install' else 'removed'} successfully.")
             self.progress.set_fraction(1)
+            if self.progress_row.get_visible():
+                self.count_label.set_label(f"Installed {self.progress_total} of {self.progress_total} apps")
+                self.percent_label.set_label("100%")
             self.progress.set_visible(True)
             self.cancel_button.set_label("Close")
             self.cancel_button.set_sensitive(True)
@@ -298,6 +303,7 @@ class Installer:
             message = str(result.get("message", "Unknown error"))[-350:]
             self.status.set_label("Operation failed: " + message)
             self.progress.set_visible(False)
+            self.progress_row.set_visible(False)
             self.cancel_button.set_label("Close")
             self.cancel_button.set_sensitive(True)
             self.running = False

@@ -1,5 +1,15 @@
 # Changelog
 
+## v3.1.1 — Cleaner packager popup and measured install progress
+
+- Replace crowded package metadata with a scrollable names-only selection.
+- Show **Installed X of Y apps** and a percentage derived from completed selected
+  package steps; pulse while download/build progress is unknown, and reach 100%
+  only on successful completion. Never label unknown downloads as completed.
+- Read all package-manager output (including logs over 8 KiB) so progress
+  updates are not lost. Cover progress parsing, UI counts, and completion in
+  offline regression tests.
+
 ## v3.1.0 — Major packager upgrade and installation popup design
 
 - Redesign the centered package confirmation popup with package descriptions,

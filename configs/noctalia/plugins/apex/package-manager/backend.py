@@ -122,9 +122,40 @@ def operation_phase(text, category):
     return ""
 
 
-def run_package_command(argv, status_path=None, category="repo", aur=False):
-    """Run headlessly; report phase changes without inventing a percentage."""
+class PackageProgress:
+    """Count selected packages after their pacman install step has finished.
+
+    Pacman prints the next numbered transaction step after completing the
+    previous one. Dependencies and cache downloads do not count as selected
+    apps. The last step is only complete once the command succeeds.
+    """
+
+    STEP = re.compile(r"^\s*\(\s*\d+/\d+\)\s+(?:installing|upgrading|reinstalling)\s+(\S+)", re.I)
+    NUMBERED_STEP = re.compile(r"^\s*\(\s*\d+/\d+\)")
+    ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+    def __init__(self, selected):
+        self.selected = set(selected)
+        self.completed = set()
+        self.active = None
+        self.partial = ""
+
+    def feed(self, text):
+        self.partial += self.ANSI.sub("", text).replace("\r", "\n")
+        *lines, self.partial = self.partial.split("\n")
+        for line in lines:
+            if self.NUMBERED_STEP.match(line):
+                if self.active in self.selected:
+                    self.completed.add(self.active)
+                match = self.STEP.match(line)
+                self.active = match.group(1) if match else None
+        return len(self.completed)
+
+
+def run_package_command(argv, status_path=None, category="repo", aur=False, selected=()):
+    """Run headlessly; count completed selected installs, not unknown downloads."""
     global ACTIVE_CHILD
+    progress = PackageProgress(selected)
     with tempfile.TemporaryFile() as output:
         ACTIVE_CHILD = subprocess.Popen(
             argv, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT,
@@ -132,6 +163,7 @@ def run_package_command(argv, status_path=None, category="repo", aur=False):
         )
         cursor = 0
         phase = ""
+        progress_done = 0
         try:
             while True:
                 try:
@@ -139,14 +171,20 @@ def run_package_command(argv, status_path=None, category="repo", aur=False):
                 except subprocess.TimeoutExpired:
                     code = None
                 size = os.fstat(output.fileno()).st_size
-                if size > cursor:
-                    text = os.pread(output.fileno(), min(size - cursor, 8192),
-                                    max(cursor, size - 8192)).decode("utf-8", errors="replace")
-                    cursor = size
+                while size > cursor:
+                    chunk = os.pread(output.fileno(), min(size - cursor, 8192), cursor)
+                    if not chunk:
+                        break
+                    cursor += len(chunk)
+                    text = chunk.decode("utf-8", errors="replace")
                     next_phase = operation_phase(text, category)
-                    if next_phase and next_phase != phase and status_path:
-                        phase = next_phase
-                        write_status(status_path, "running", phase)
+                    next_done = progress.feed(text)
+                    new_phase = next_phase or phase
+                    if status_path and (next_done != progress_done or new_phase != phase):
+                        write_status(status_path, "running", new_phase,
+                                     progress_done=next_done, progress_total=len(progress.selected))
+                    progress_done = next_done
+                    phase = new_phase
                 if code is not None:
                     break
         except Cancelled:
@@ -445,7 +483,7 @@ def apply(mode, category, name, extra, custom_icon="", status_path=None):
         run_package_command(
             [helper, "-S", "--aur", "--needed", "--noconfirm",
              "--sudo", "pkexec", *flags, "--", *pending],
-            status_path, category="aur", aur=True,
+            status_path, category="aur", aur=True, selected=pending,
         )
         return
     else:
@@ -457,14 +495,18 @@ def apply(mode, category, name, extra, custom_icon="", status_path=None):
     # The plugin confirmation panel already asks before the operation.
     if status_path:
         write_status(status_path, "running", "Waiting for authorization…")
-    run_package_command(argv, status_path, category=category)
+    run_package_command(argv, status_path, category=category,
+                        selected=pending if mode == "install" else ())
 
 
-def write_status(path, status, message=""):
+def write_status(path, status, message="", *, progress_done=None, progress_total=None):
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     temp = target.with_name(target.name + ".tmp")
-    temp.write_text(json.dumps({"status": status, "message": message, "pid": os.getpid()}), encoding="utf-8")
+    data = {"status": status, "message": message, "pid": os.getpid()}
+    if progress_done is not None and progress_total:
+        data.update(progress_done=progress_done, progress_total=progress_total)
+    temp.write_text(json.dumps(data), encoding="utf-8")
     temp.replace(target)
 
 

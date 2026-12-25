@@ -366,6 +366,34 @@ class SearchTests(unittest.TestCase):
             "Installing vlc…",
         )
 
+    def test_count_only_completed_selected_package_steps(self):
+        progress = backend.PackageProgress(["vlc", "firefox"])
+        self.assertEqual(progress.feed("(1/3) installing libvlc\n(2/3) install"), 0)
+        self.assertEqual(progress.feed("ing vlc\n"), 0)
+        self.assertEqual(progress.feed("(3/3) installing firefox\n"), 1)
+        self.assertEqual(progress.completed, {"vlc"})
+        # The last step does not count until the backend reports success.
+        self.assertEqual(progress.feed(":: Running post-transaction hooks...\n"), 1)
+
+    def test_real_process_reports_selected_install_progress(self):
+        with tempfile.TemporaryDirectory() as directory:
+            script = pathlib.Path(directory) / "simulate.py"
+            script.write_text(
+                "print('(1/3) installing dependency', flush=True)\n"
+                "print('(2/3) installing vlc', flush=True)\n"
+                "print('x' * 9000, flush=True)\n"
+                "print('(3/3) installing firefox', flush=True)\n"
+            )
+            status = pathlib.Path(directory) / "operation-test.json"
+            backend.run_package_command(
+                ["python3", str(script)], status, selected=["vlc", "firefox"],
+            )
+            import json
+            result = json.loads(status.read_text())
+            self.assertEqual(result["progress_done"], 1)
+            self.assertEqual(result["progress_total"], 2)
+            self.assertLess(result["progress_done"], result["progress_total"])
+
     def test_cancel_terminates_aur_build_process_group(self):
         child = unittest.mock.Mock(pid=4242)
         child.poll.return_value = None

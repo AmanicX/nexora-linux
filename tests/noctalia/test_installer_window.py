@@ -20,6 +20,8 @@ class InstallerWindowTests(unittest.TestCase):
         installer.selection = {"mode": "install", "category": "aur", "name": "example-bin"}
         installer.names = ["example-bin"]
         installer.completed = False
+        installer.progress_determinate = False
+        installer.progress_total = 1
         installer.data_dir = Path(directory)
         installer.changes_enabled = True
         installer.running = False
@@ -31,6 +33,10 @@ class InstallerWindowTests(unittest.TestCase):
         installer.status = Mock()
         installer.title = Mock()
         installer.details = Mock()
+        installer.count_label = Mock()
+        installer.percent_label = Mock()
+        installer.progress_row = Mock()
+        installer.progress_row.get_visible.return_value = True
         installer.progress = Mock()
         installer.confirm_button = Mock()
         installer.cancel_button = Mock()
@@ -80,18 +86,49 @@ class InstallerWindowTests(unittest.TestCase):
             installer.status.set_label.assert_called_with("Downloading packages…")
             installer.title.set_label.assert_called_with("Installing packages…")
 
-    def test_repo_details_render_description_version_and_download_size(self):
+    def test_popup_displays_only_names(self):
+        self.assertEqual(
+            window_module.format_names(["vlc", "firefox", "gimp"]),
+            "vlc\nfirefox\ngimp",
+        )
+
+    def test_reported_install_progress_fills_bar_and_counter(self):
         with tempfile.TemporaryDirectory() as directory:
             installer = self.make_installer(directory)
-            installer.selection["category"] = "repo"
-            installer.render_details([{
-                "name": "vlc", "description": "Media player",
-                "version": "3.0", "download": "12.1 MiB",
-            }])
-            text = installer.details.set_label.call_args.args[0]
-            self.assertIn("vlc  ·  3.0  ·  Download 12.1 MiB", text)
-            self.assertIn("Media player", text)
-            self.assertIn("dependencies may add more", text)
+            installer.names = ["vlc", "firefox", "gimp", "inkscape"]
+            installer.progress_total = 4
+            with patch.object(window_module.subprocess, "Popen"), \
+                 patch.object(window_module.GLib, "timeout_add"):
+                installer.confirm()
+            installer.status_path.write_text(json.dumps({
+                "status": "running", "message": "Installing packages…",
+                "progress_done": 2, "progress_total": 4,
+            }))
+            self.assertTrue(installer.poll())
+            installer.progress.set_fraction.assert_called_with(0.5)
+            installer.count_label.set_label.assert_called_with("Installed 2 of 4 apps")
+            installer.percent_label.set_label.assert_called_with("50%")
+            installer.progress.reset_mock()
+            self.assertTrue(installer.poll())
+            installer.progress.pulse.assert_not_called()
+            installer.status_path.write_text(json.dumps({"status": "done"}))
+            self.assertFalse(installer.poll())
+            installer.count_label.set_label.assert_called_with("Installed 4 of 4 apps")
+            installer.percent_label.set_label.assert_called_with("100%")
+
+    def test_unreported_download_progress_never_claims_a_percentage(self):
+        with tempfile.TemporaryDirectory() as directory:
+            installer = self.make_installer(directory)
+            with patch.object(window_module.subprocess, "Popen"), \
+                 patch.object(window_module.GLib, "timeout_add"):
+                installer.confirm()
+            installer.status_path.write_text(json.dumps({
+                "status": "running", "message": "Downloading packages…"
+            }))
+            self.assertTrue(installer.poll())
+            installer.progress.pulse.assert_called()
+            installer.progress.set_fraction.assert_called_once_with(0)
+            installer.percent_label.set_label.assert_called_with("0%")
 
     def test_failed_operation_keeps_popup_open_with_error(self):
         with tempfile.TemporaryDirectory() as directory:
