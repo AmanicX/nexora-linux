@@ -26,7 +26,7 @@ nexora-linux/
 │   ├── 00-detect.sh            # OS, CPU, GPU, DM, and bootloader detection
 │   ├── 01-backup.sh            # Timestamped configs backup & manifest generator
 │   ├── 02-system-update.sh     # Safe full system upgrade (pacman -Syu)
-│   ├── 03-aur-helper.sh        # yay/paru detection, verification & installation
+│   ├── 03-aur-helper.sh        # paru/yay detection, verification & installation
 │   ├── 04-browser.sh           # Interactive browser selection & XDG integration
 │   ├── 05-desktop-packages.sh  # Pacman & AUR package installs
 │   ├── 06-desktop-config.sh    # Niri, Noctalia 5, Kitty, Neovim, GTK deployment

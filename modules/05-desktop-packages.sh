@@ -128,6 +128,20 @@ install_optional_winexe_runners() {
     fi
 }
 
+configure_legacy_nvidia_580xx() {
+    # Older NVIDIA GPUs require the AUR-only 580xx DKMS driver. Appends the
+    # legacy driver packages to the caller's aur_packages array.
+    if ! command -v "${AUR_HELPER}" >/dev/null 2>&1; then
+        step_error "AUR helper '${AUR_HELPER}' is required for nvidia-580xx-dkms but is not available."
+        return 1
+    fi
+    step_info "Selecting legacy 580xx NVIDIA driver from the AUR..."
+    aur_packages+=(nvidia-580xx-dkms nvidia-580xx-utils)
+    if pacman -Si lib32-nvidia-utils >/dev/null 2>&1; then
+        aur_packages+=(lib32-nvidia-580xx-utils)
+    fi
+}
+
 install_nexora_shell() {
     local repo="${NEXORA_SHELL_REPO:-https://github.com/AmanicX/nexora-shell.git}"
     local ref="${NEXORA_SHELL_REF:-v0.2.1}"
@@ -176,6 +190,7 @@ install_nexora_shell() {
 run_desktop_packages() {
     step_header 6 14 "Core Desktop Packages & Dependencies"
     export INSTALL_NVIDIA_DKMS=0
+    local -a aur_packages=()
 
     # 1. Base Desktop & Wayland Packages (Arch Official Repositories)
     local pacman_packages=(
@@ -289,10 +304,15 @@ run_desktop_packages() {
             fi
             local -a header_packages=()
             mapfile -t header_packages <<< "${headers}"
-            pacman_packages+=("${driver}" nvidia-utils egl-wayland "${header_packages[@]}")
             export INSTALL_NVIDIA_DKMS=1
-            if pacman -Si lib32-nvidia-utils >/dev/null 2>&1; then
-                pacman_packages+=(lib32-nvidia-utils)
+            pacman_packages+=(egl-wayland "${header_packages[@]}")
+            if ask_confirm "Do you need the legacy 580xx NVIDIA driver (AUR-only)?" "n"; then
+                configure_legacy_nvidia_580xx || return 1
+            else
+                pacman_packages+=("${driver}" nvidia-utils)
+                if pacman -Si lib32-nvidia-utils >/dev/null 2>&1; then
+                    pacman_packages+=(lib32-nvidia-utils)
+                fi
             fi
         fi
     fi
@@ -305,8 +325,6 @@ run_desktop_packages() {
     step_success "Official repository packages installed"
 
     # 3. AUR Packages (Quickshell, Luciole, xwayland-satellite, oh-my-posh, matugen)
-    local aur_packages=()
-
     # Check if packages are in official repos (e.g. quickshell might be in extra on newer Arch)
     for pkg in quickshell xwayland-satellite matugen oh-my-posh-bin; do
         if pacman -Si "${pkg}" >/dev/null 2>&1; then

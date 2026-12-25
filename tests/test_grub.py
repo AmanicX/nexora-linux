@@ -61,5 +61,69 @@ class GrubPublicationTests(unittest.TestCase):
         self.assertEqual(staging, [])
 
 
+    def test_configure_grub_menu_defaults_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            conf = Path(directory) / "grub"
+            conf.write_text(
+                'GRUB_DEFAULT=0\n'
+                '#GRUB_TIMEOUT=10\n'
+                'GRUB_DISABLE_OS_PROBER=true\n'
+                'GRUB_THEME="/boot/grub/themes/hyperfluent/theme.txt"\n'
+            )
+            script = """
+                source modules/09-grub.sh
+                sudo() { "$@"; }
+                command() {
+                    if [[ "$1" == -v && "$2" == os-prober ]]; then
+                        echo /usr/bin/os-prober
+                        return 0
+                    fi
+                    builtin command "$@"
+                }
+                step_info() { :; }
+                configure_grub_menu_defaults "$1"
+                configure_grub_menu_defaults "$1"
+            """
+            result = subprocess.run(
+                ["bash", "-c", script, "test", str(conf)], cwd=ROOT,
+                capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            text = conf.read_text()
+            for line in (
+                'GRUB_DISABLE_OS_PROBER=false',
+                'GRUB_DISABLE_RECOVERY="true"',
+                'GRUB_DISABLE_SUBMENU=y',
+                'GRUB_TIMEOUT=5',
+            ):
+                with self.subTest(line=line):
+                    self.assertEqual(text.splitlines().count(line), 1)
+            self.assertNotIn('GRUB_TIMEOUT=10', text)
+            self.assertIn('GRUB_THEME="/boot/grub/themes/hyperfluent/theme.txt"', text)
+
+    def test_configure_grub_menu_defaults_installs_os_prober_when_missing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            conf = Path(directory) / "grub"
+            conf.write_text('GRUB_DEFAULT=0\n')
+            script = """
+                source modules/09-grub.sh
+                sudo() { [[ "$1" == pacman ]] && echo "SUDO $*" || "$@"; }
+                pacman() { echo "PACMAN $*"; }
+                command() {
+                    if [[ "$1" == -v && "$2" == os-prober ]]; then return 1; fi
+                    builtin command "$@"
+                }
+                step_info() { :; }
+                configure_grub_menu_defaults "$1"
+            """
+            result = subprocess.run(
+                ["bash", "-c", script, "test", str(conf)], cwd=ROOT,
+                capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("SUDO pacman -S --needed --noconfirm os-prober", result.stdout)
+            self.assertIn('GRUB_DISABLE_OS_PROBER=false', conf.read_text())
+
+
 if __name__ == "__main__":
     unittest.main()

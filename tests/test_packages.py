@@ -72,7 +72,7 @@ class PackageTests(unittest.TestCase):
         script = """
             source modules/05-desktop-packages.sh
             DETECTED_GPU_VENDOR=nvidia AUR_HELPER=unused
-            ask_confirm() { return 0; }
+            ask_confirm() { [[ "$1" == *"legacy 580xx"* ]] && return 1; return 0; }
             pacman() { return 0; }
             sudo() { echo "INSTALL $*"; }
             nvidia_kernel_headers() { echo linux-fixture-headers; }
@@ -100,6 +100,47 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("UNEXPECTED_DRIVER_CHECK", result.stdout)
         self.assertNotIn("nvidia-dkms", result.stdout)
+
+    def test_legacy_nvidia_580xx_driver_uses_aur_helper(self):
+        script = """
+            source modules/05-desktop-packages.sh
+            DETECTED_GPU_VENDOR=nvidia AUR_HELPER=aur_helper
+            ask_confirm() { return 0; }
+            pacman() { [[ "$1" != -Si || "$2" != lib32-nvidia-utils ]]; }
+            sudo() { echo "INSTALL $*"; }
+            aur_helper() { echo "AUR $*"; }
+            command() {
+                if [[ "$1" == -v && "$2" == aur_helper ]]; then
+                    echo /usr/bin/aur_helper
+                    return 0
+                fi
+                builtin command "$@"
+            }
+            nvidia_kernel_headers() { echo linux-headers; }
+            verify_nvidia_modules() { echo MODULE_BUILD_CHECKED; }
+            install_nexora_shell() { :; }
+            install_optional_winexe_runners() { :; }
+        """ + LOGGING + "\nrun_desktop_packages\n"
+        result = subprocess.run(["bash", "-c", script], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("AUR -S --needed --noconfirm nvidia-580xx-dkms nvidia-580xx-utils", result.stdout)
+        pacman_line = next(
+            line for line in result.stdout.splitlines()
+            if line.startswith("INSTALL pacman -S --needed")
+        )
+        self.assertNotIn("nvidia-dkms", pacman_line)
+        self.assertIn("linux-headers", pacman_line)
+        self.assertIn("MODULE_BUILD_CHECKED", result.stdout)
+
+    def test_aur_helper_prefers_paru_over_yay(self):
+        script = """
+            source modules/03-aur-helper.sh
+            is_helper_functional() { [[ "$1" == paru || "$1" == yay ]]; }
+            paru() { echo "paru 2.1.0"; }
+        """ + LOGGING + '\nrun_aur_helper\necho "HELPER=$AUR_HELPER"\n'
+        result = subprocess.run(["bash", "-c", script], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("HELPER=paru", result.stdout)
 
     def test_runtime_dependencies_are_explicit(self):
         packages = (ROOT / "modules/05-desktop-packages.sh").read_text()

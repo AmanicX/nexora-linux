@@ -27,7 +27,7 @@ upgrades are not supported.
 1. Detect distribution, architecture, GPU, bootloader, and display manager.
 2. Offer independent configuration snapshots and write a manifest.
 3. Upgrade the system and install base build tools unless skipped.
-4. Detect or build yay/paru, then offer a browser.
+4. Detect or build paru (or yay), then offer a browser.
 5. Install the desktop stack, Luciole (AUR `luciole-git` unless an official
    `luciole` package exists), Python/Pillow, fonts, and greeter dependencies.
    NVIDIA DKMS installation is opt-in, including in `--yes` mode: confirm

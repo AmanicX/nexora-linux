@@ -1,4 +1,4 @@
-<h1 align="center">✦ Nexora v3.0.7</h1>
+<h1 align="center">✦ Nexora v3.0.8</h1>
 
 <p align="center">
   <strong>A script-based desktop setup installer transforming Arch Linux into an elegant, high-performance Wayland environment.</strong>
@@ -21,6 +21,17 @@
 ## ✦ Overview
 
 **Nexora is NOT an ISO.** It is a modular, script-based desktop setup installer.
+
+**v3.0.8 improves multi-OS booting, legacy NVIDIA support, and AUR defaults:**
+The GRUB setup now installs `os-prober` when missing and idempotently enables
+OS detection (`GRUB_DISABLE_OS_PROBER=false`), disables recovery and submenus,
+and sets a 5-second menu timeout so Windows and other Linux installations are
+discovered automatically. NVIDIA setups gain an opt-in prompt for the AUR-only
+**legacy 580xx driver** (`nvidia-580xx-dkms`, `nvidia-580xx-utils`, and
+`lib32-nvidia-580xx-utils` when multilib is enabled), avoiding conflicting
+official NVIDIA packages, while still verifying matching kernel headers and
+DKMS module builds. `paru` is now the preferred and default AUR helper, with
+`yay` still fully supported and detected.
 
 **v3.0.7 redesigns the Keybind Cheatsheet with live Nexora Shell color theme sync:**
 The Quickshell keybind cheatsheet (`Super + Shift + /`) now automatically syncs its

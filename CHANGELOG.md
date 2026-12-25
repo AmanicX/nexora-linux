@@ -1,5 +1,21 @@
 # Changelog
 
+## v3.0.8 — Multi-OS GRUB detection, legacy NVIDIA 580xx support & paru default
+
+- Add `configure_grub_menu_defaults` in `modules/09-grub.sh`: install `os-prober`
+  when missing, enable `GRUB_DISABLE_OS_PROBER=false`, disable recovery entries
+  and submenus, and set `GRUB_TIMEOUT=5` idempotently before regenerating
+  `grub.cfg`. Harden temporary background cleanup with `rm -f --`.
+- Add opt-in legacy NVIDIA 580xx AUR driver support in
+  `modules/05-desktop-packages.sh` (`nvidia-580xx-dkms`, `nvidia-580xx-utils`,
+  plus `lib32-nvidia-580xx-utils` with multilib) for older GPUs unsupported by
+  current official `nvidia-dkms`. The legacy branch skips conflicting official
+  NVIDIA driver packages while preserving kernel-header and DKMS build checks.
+- Prefer and default to `paru` in `modules/03-aur-helper.sh` (option 1), while
+  continuing to detect and support `yay` (option 2).
+- Add regression tests covering GRUB menu defaults, `os-prober` installation,
+  paru preference, and the legacy 580xx AUR driver branch.
+
 ## v3.0.7 — Keybind Cheatsheet redesign & live shell theme sync
 
 - Add live Nexora Shell color palette synchronization for the Quickshell

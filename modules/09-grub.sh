@@ -26,6 +26,35 @@ generate_and_publish_grub_config() {
     return 1
 }
 
+configure_grub_menu_defaults() {
+    local conf="${1:-/etc/default/grub}"
+    [[ -f "${conf}" ]] || return 0
+
+    # 1. Enable os-prober so Windows and other Linux installations appear in GRUB.
+    step_info "Ensuring os-prober is installed for multi-OS detection..."
+    if ! command -v os-prober >/dev/null 2>&1; then
+        sudo pacman -S --needed --noconfirm os-prober ||
+            step_warn "os-prober install failed; continuing without multi-OS detection."
+    fi
+
+    # 2. Enable OS detection and flatten the menu cleanly (idempotent).
+    step_info "Tuning GRUB menu defaults in ${conf}..."
+    local entry key
+    for entry in \
+        'GRUB_DISABLE_OS_PROBER=false' \
+        'GRUB_DISABLE_RECOVERY="true"' \
+        'GRUB_DISABLE_SUBMENU=y' \
+        'GRUB_TIMEOUT=5'
+    do
+        key="${entry%%=*}"
+        if grep -qE "^[[:space:]]*#*[[:space:]]*${key}=" "${conf}"; then
+            sudo sed -i -E "s|^[[:space:]]*#*[[:space:]]*${key}=.*|${entry}|" "${conf}"
+        else
+            printf '%s\n' "${entry}" | sudo tee -a "${conf}" >/dev/null
+        fi
+    done
+}
+
 run_grub() {
     step_header 10 14 "HyperFluent GRUB Theme Setup"
     export GRUB_CONFIGURED=0
@@ -82,7 +111,7 @@ PY
 
     if [[ -f "${tmp_bg}" ]]; then
         sudo cp "${tmp_bg}" /boot/grub/themes/hyperfluent/background.png
-        rm -f "${tmp_bg}"
+        rm -f -- "${tmp_bg}"
     fi
 
     # 4. Configure /etc/default/grub
@@ -92,6 +121,7 @@ PY
     else
         echo 'GRUB_THEME="/boot/grub/themes/hyperfluent/theme.txt"' | sudo tee -a /etc/default/grub >/dev/null
     fi
+    configure_grub_menu_defaults /etc/default/grub
 
     # 5. Safe GRUB Config Regeneration (Only done on initial install)
     step_info "Generating grub.cfg..."
