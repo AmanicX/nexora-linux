@@ -33,6 +33,7 @@ schema_version = 2
 widget_order = []
 
 [shell]
+polkit_agent = true
 screen_time_enabled = false
 
     [shell.launcher]
@@ -40,6 +41,8 @@ screen_time_enabled = false
 
     [shell.panel]
     launcher_placement = "attached"
+    polkit_placement = "floating"
+    polkit_position = "center"
 
 [theme]
 builtin = "Tokyo-Night"

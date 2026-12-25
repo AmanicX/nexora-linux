@@ -9,11 +9,13 @@ import ipaddress
 import os
 from pathlib import Path
 import re
+import shlex
 import signal
 import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import uuid
 from urllib.parse import parse_qs, urljoin, urlsplit
 from urllib.request import build_opener, HTTPRedirectHandler, Request
@@ -47,6 +49,7 @@ WEBAPP_BROWSER = re.compile(r'Exec=[^ ]+/nexora-webapp-browser "([^"]+)"')
 OLD_WEBAPP_BROWSER = re.compile(r'Exec=[^ ]+/eva-webapp-browser "([^"]+)"')
 WEBKIT_WEBAPP = re.compile(r'Exec=[^ ]+/eva-webapp --id=[a-f0-9]{16} --url="([^"]+)"')
 ACTIVE_CHILD = None
+MAX_BATCH = 20
 
 
 def aur_helper():
@@ -61,9 +64,119 @@ class Cancelled(Exception):
     pass
 
 
+def install_targets(text):
+    """Parse quoted or space-separated package names; never invoke a shell."""
+    try:
+        names = shlex.split(text)
+    except ValueError as exc:
+        raise ValueError("Unclosed quote in package list") from exc
+    if not 1 <= len(names) <= MAX_BATCH or any(
+        not NAME.fullmatch(name) or name.startswith("-") for name in names
+    ):
+        raise ValueError(f"Enter 1–{MAX_BATCH} valid package names")
+    return list(dict.fromkeys(names))
+
+
+def package_details(category, names):
+    if category not in {"repo", "aur"}:
+        raise ValueError("Package details are only available for repo and AUR")
+    result = []
+    for name in names:
+        if not NAME.fullmatch(name) or name.startswith("-"):
+            raise ValueError("Invalid package name")
+        argv = ("pacman", "-Si", "--", name) if category == "repo" else (
+            aur_helper(), "-Si", "--aur", "--", name
+        )
+        info = command(*argv)
+        fields = {}
+        if not info.returncode:
+            for line in info.stdout.splitlines():
+                key, sep, value = line.partition(":")
+                if sep:
+                    fields[key.strip()] = value.strip()
+        result.append({
+            "name": name,
+            "description": fields.get("Description", ""),
+            "version": fields.get("Version", ""),
+            # Package download only; dependency sizes are not included.
+            "download": fields.get("Download Size", "") if category == "repo" else "",
+        })
+    return result
+
+
+def operation_phase(text, category):
+    """Translate recent pacman/makepkg output to a truthful coarse activity label."""
+    lines = text.lower().splitlines()
+    for line in reversed(lines):
+        installed = re.search(r"\b(?:installing|upgrading) ([a-z0-9@._+:-]+)", line)
+        if installed:
+            return f"Installing {installed.group(1)}…"
+        if "loading packages" in line:
+            return "Installing packages…"
+        if "downloading " in line or "retrieving " in line:
+            return "Downloading packages…"
+        if category == "aur" and (
+            "starting build" in line or "build()" in line or "making package" in line
+        ):
+            return "Building AUR packages…"
+    return ""
+
+
+def run_package_command(argv, status_path=None, category="repo", aur=False):
+    """Run headlessly; report phase changes without inventing a percentage."""
+    global ACTIVE_CHILD
+    with tempfile.TemporaryFile() as output:
+        ACTIVE_CHILD = subprocess.Popen(
+            argv, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT,
+            start_new_session=aur,
+        )
+        cursor = 0
+        phase = ""
+        try:
+            while True:
+                try:
+                    code = ACTIVE_CHILD.wait(timeout=0.4)
+                except subprocess.TimeoutExpired:
+                    code = None
+                size = os.fstat(output.fileno()).st_size
+                if size > cursor:
+                    text = os.pread(output.fileno(), min(size - cursor, 8192),
+                                    max(cursor, size - 8192)).decode("utf-8", errors="replace")
+                    cursor = size
+                    next_phase = operation_phase(text, category)
+                    if next_phase and next_phase != phase and status_path:
+                        phase = next_phase
+                        write_status(status_path, "running", phase)
+                if code is not None:
+                    break
+        except Cancelled:
+            try:
+                ACTIVE_CHILD.wait(timeout=5)
+            except subprocess.TimeoutExpired as exc:
+                raise RuntimeError("Build did not stop; check package state before retrying") from exc
+            raise
+        finally:
+            ACTIVE_CHILD = None
+        if code:
+            size = os.fstat(output.fileno()).st_size
+            detail = os.pread(output.fileno(), min(size, 4096), max(0, size - 4096))
+            raise RuntimeError(
+                detail.decode("utf-8", errors="replace").strip()[-1200:]
+                or "Package operation failed or was cancelled"
+            )
+
+
 def on_cancel(_signal, _frame):
     if ACTIVE_CHILD is not None and ACTIVE_CHILD.poll() is None:
-        ACTIVE_CHILD.terminate()
+        try:
+            if os.getpgid(ACTIVE_CHILD.pid) == ACTIVE_CHILD.pid:
+                # AUR helpers run in their own session; stop the entire build,
+                # including makepkg and any pending pkexec/pacman child.
+                os.killpg(ACTIVE_CHILD.pid, signal.SIGTERM)
+            else:
+                ACTIVE_CHILD.terminate()
+        except ProcessLookupError:
+            pass
     raise Cancelled("Cancellation requested")
 
 
@@ -249,7 +362,7 @@ def refresh_managed_icon(entry_id):
     return True
 
 
-def apply(mode, category, name, extra, custom_icon=""):
+def apply(mode, category, name, extra, custom_icon="", status_path=None):
     if category == "web":
         directory = webapp_dir()
         if mode == "remove":
@@ -299,7 +412,10 @@ def apply(mode, category, name, extra, custom_icon=""):
                 "X-Apex-Managed=true\n"
             )
         return
-    if not NAME.fullmatch(name) or name.startswith("-"):
+    names = install_targets(name) if mode == "install" and category in {"repo", "aur"} else [name]
+    if (mode == "remove" or category not in {"repo", "aur"}) and (
+        not NAME.fullmatch(name) or name.startswith("-")
+    ):
         raise ValueError("Invalid package name")
     current = installed()
     if mode == "remove":
@@ -309,41 +425,39 @@ def apply(mode, category, name, extra, custom_icon=""):
         # pacman refuses removal if another installed package still needs it.
         argv = ["pkexec", "pacman", "-Rns", "--noconfirm", "--", name]
     elif category == "aur":
-        if name in current:
+        pending = [target for target in names if target not in current]
+        if not pending:
             raise ValueError("Package is already installed")
-        # Keep a terminal for sudo's password prompt; do not pause for AUR
-        # menus or PKGBUILD review. The UI warns about this security tradeoff.
-        global ACTIVE_CHILD
+        # Build as the invoking user. Only pacman calls are elevated by
+        # pkexec, which uses the session's graphical polkit agent.
+        # No terminal, password pipe, or sudo credential loop is required.
         helper = aur_helper()
         flags = (
-            ["--skipreview", "--noupgrademenu"] if helper == "paru"
+            ["--skipreview", "--noupgrademenu", "--nosudoloop"] if helper == "paru"
             else [
                 "--answerclean", "None", "--answerdiff", "None",
                 "--answeredit", "None", "--answerupgrade", "None",
                 "--cleanmenu=false", "--diffmenu=false", "--editmenu=false",
             ]
         )
-        ACTIVE_CHILD = subprocess.Popen([
-            helper, "-S", "--aur", "--needed", "--noconfirm",
-            "--sudoloop", *flags, "--", name,
-        ])
-        result = ACTIVE_CHILD.wait()
-        ACTIVE_CHILD = None
-        if result:
-            raise RuntimeError(f"{helper} install failed or was cancelled")
+        if status_path:
+            write_status(status_path, "running", "Preparing AUR packages…")
+        run_package_command(
+            [helper, "-S", "--aur", "--needed", "--noconfirm",
+             "--sudo", "pkexec", *flags, "--", *pending],
+            status_path, category="aur", aur=True,
+        )
         return
     else:
-        if name in current:
+        pending = [target for target in names if target not in current]
+        if not pending:
             raise ValueError("Package is already installed")
-        argv = ["pkexec", "pacman", "-S", "--needed", "--noconfirm", "--", name]
+        argv = ["pkexec", "pacman", "-S", "--needed", "--noconfirm", "--", *pending]
     # A registered graphical polkit agent shows the password dialog.
     # The plugin confirmation panel already asks before the operation.
-    ACTIVE_CHILD = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    stdout, stderr = ACTIVE_CHILD.communicate()
-    result = ACTIVE_CHILD
-    ACTIVE_CHILD = None
-    if result.returncode:
-        raise RuntimeError((stderr or stdout).strip()[-1200:] or "Package operation failed or was cancelled")
+    if status_path:
+        write_status(status_path, "running", "Waiting for authorization…")
+    run_package_command(argv, status_path, category=category)
 
 
 def write_status(path, status, message=""):
@@ -416,6 +530,18 @@ def search(mode, category, term):
             if mode == "remove" and query in row["name"].casefold()
         ]
     current = installed()
+    if mode == "install" and category in {"repo", "aur"} and query.startswith('"'):
+        # While a user is still typing the quoted list, keep the search empty.
+        if term.count('"') < 4 or term.count('"') % 2:
+            return []
+        names = install_targets(term)
+        if len(names) > 1:
+            available = [name for name in names if name not in current]
+            return ([{
+                "name": " ".join(available),
+                "subtitle": f"{len(available)} {category.upper() if category == 'aur' else 'repo'} packages · review and install together",
+                "targets": available,
+            }] if available else [])
     if category == "tui":
         candidates = [(name, description) for name, description in TUI.items()]
         if mode == "install":
@@ -476,7 +602,11 @@ def main():
         cancel(sys.argv[2])
         return
     if len(sys.argv) < 5 or sys.argv[1] not in {"search", "apply"}:
-        raise ValueError("Usage: backend.py {search|apply} {install|remove} {repo|aur|tui|web} value ...")
+        if len(sys.argv) == 4 and sys.argv[1] == "details":
+            category, names_text = sys.argv[2:]
+            print(json.dumps(package_details(category, install_targets(names_text))))
+            return
+        raise ValueError("Usage: backend.py {search|apply|details} ...")
     _, action, mode, category, term, *extra = sys.argv
     if mode not in {"install", "remove"} or category not in {"repo", "packages", "aur", "tui", "web"}:
         raise ValueError("Invalid search mode or category")
@@ -497,10 +627,10 @@ def main():
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError as exc:
                 raise RuntimeError("Another package operation is still running") from exc
-            write_status(status_path, "running")
+            write_status(status_path, "running", "Preparing operation…")
             if Path(status_path).with_suffix(".cancel").exists():
                 raise Cancelled("Cancelled before launch")
-            apply(mode, category, term, other, custom_icon)
+            apply(mode, category, term, other, custom_icon, status_path)
             write_status(status_path, "done")
         except Cancelled as exc:
             if ACTIVE_CHILD is not None:

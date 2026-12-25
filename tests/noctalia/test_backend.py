@@ -3,6 +3,8 @@
 import importlib.util
 from io import BytesIO
 import pathlib
+import signal
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -253,10 +255,15 @@ class SearchTests(unittest.TestCase):
     def test_aur_install_skips_review_and_confirmation(self, _helper, _installed, popen):
         popen.return_value.wait.return_value = 0
         backend.apply("install", "aur", "example-bin", "")
-        popen.assert_called_once_with([
+        popen.assert_called_once()
+        self.assertEqual(popen.call_args.args[0], [
             "paru", "-S", "--aur", "--needed", "--noconfirm",
-            "--sudoloop", "--skipreview", "--noupgrademenu", "--", "example-bin",
+            "--sudo", "pkexec", "--skipreview", "--noupgrademenu",
+            "--nosudoloop", "--", "example-bin",
         ])
+        self.assertEqual(popen.call_args.kwargs["stdin"], subprocess.DEVNULL)
+        self.assertEqual(popen.call_args.kwargs["stderr"], subprocess.STDOUT)
+        self.assertTrue(popen.call_args.kwargs["start_new_session"])
 
     @patch.object(backend.shutil, "which", side_effect=lambda name: "/usr/bin/yay" if name == "yay" else None)
     @patch.object(backend.subprocess, "Popen")
@@ -264,8 +271,9 @@ class SearchTests(unittest.TestCase):
     def test_yay_install_avoids_interactive_menus(self, _installed, popen, _which):
         popen.return_value.wait.return_value = 0
         backend.apply("install", "aur", "example-bin", "")
-        popen.assert_called_once_with([
-            "yay", "-S", "--aur", "--needed", "--noconfirm", "--sudoloop",
+        popen.assert_called_once()
+        self.assertEqual(popen.call_args.args[0], [
+            "yay", "-S", "--aur", "--needed", "--noconfirm", "--sudo", "pkexec",
             "--answerclean", "None", "--answerdiff", "None",
             "--answeredit", "None", "--answerupgrade", "None",
             "--cleanmenu=false", "--diffmenu=false", "--editmenu=false",
@@ -277,6 +285,100 @@ class SearchTests(unittest.TestCase):
             self.assertEqual(backend.search("install", "aur", "exam")[0]["name"], "example-bin")
             command.assert_any_call("yay", "-Ssq", "--aur", "exam")
 
+    @patch.object(backend, "installed", return_value=set())
+    def test_aur_failure_reports_captured_output_without_terminal(self, _installed):
+        with tempfile.TemporaryDirectory() as directory:
+            helper = pathlib.Path(directory) / "fake-aur-helper"
+            helper.write_text("#!/bin/sh\nprintf 'build failed offline\\n' >&2\nexit 1\n")
+            helper.chmod(0o700)
+            with patch.object(backend, "aur_helper", return_value=str(helper)):
+                with self.assertRaisesRegex(RuntimeError, "build failed offline"):
+                    backend.apply("install", "aur", "example-bin", "")
+        self.assertIsNone(backend.ACTIVE_CHILD)
+
+    def test_quoted_batch_install_uses_single_repo_transaction(self):
+        with patch.object(backend, "installed", return_value={"already-there"}), \
+             patch.object(backend.subprocess, "Popen") as popen:
+            popen.return_value.wait.return_value = 0
+            backend.apply(
+                "install", "repo", '"firefox" "already-there" "vlc"', ""
+            )
+            self.assertEqual(popen.call_args.args[0], [
+                "pkexec", "pacman", "-S", "--needed", "--noconfirm",
+                "--", "firefox", "vlc",
+            ])
+
+    def test_quoted_batch_aur_install_uses_single_helper_transaction(self):
+        with patch.object(backend, "installed", return_value=set()), \
+             patch.object(backend, "aur_helper", return_value="paru"), \
+             patch.object(backend.subprocess, "Popen") as popen:
+            popen.return_value.wait.return_value = 0
+            backend.apply("install", "aur", '"example-bin" "second-git"', "")
+            self.assertEqual(popen.call_args.args[0][-3:], [
+                "--", "example-bin", "second-git",
+            ])
+
+    def test_multi_target_search_produces_batch_row(self):
+        with patch.object(backend, "installed", return_value={"already-there"}):
+            rows = backend.search(
+                "install", "repo", '"firefox" "already-there" "vlc"'
+            )
+        self.assertEqual(rows[0]["targets"], ["firefox", "vlc"])
+        self.assertEqual(rows[0]["name"], "firefox vlc")
+
+    def test_bad_batch_names_rejected_before_spawning(self):
+        for text in ('"firefox" "--remove"', '"firefox', '"firefox" "bad/name"'):
+            with self.subTest(text=text), \
+                 patch.object(backend, "installed", return_value=set()), \
+                 patch.object(backend.subprocess, "Popen") as popen:
+                with self.assertRaises(ValueError):
+                    backend.apply("install", "repo", text, "")
+                popen.assert_not_called()
+
+    def test_invalid_tui_name_still_rejected_before_spawning(self):
+        with patch.object(backend.subprocess, "Popen") as popen:
+            with self.assertRaises(ValueError):
+                backend.apply("install", "tui", "--bad", "")
+            popen.assert_not_called()
+
+    def test_repo_details_expose_download_size_and_description(self):
+        result = subprocess.CompletedProcess(
+            [], 0, "Name : vlc\nVersion : 3.0\n"
+                   "Description : Media player\nDownload Size : 11.45 MiB\n", ""
+        )
+        with patch.object(backend, "command", return_value=result):
+            self.assertEqual(backend.package_details("repo", ["vlc"]), [{
+                "name": "vlc", "version": "3.0", "description": "Media player",
+                "download": "11.45 MiB",
+            }])
+
+    def test_phase_updates_reflect_installer_output(self):
+        self.assertEqual(
+            backend.operation_phase("==> Starting build()...", "aur"),
+            "Building AUR packages…",
+        )
+        self.assertEqual(
+            backend.operation_phase(":: Downloading foo", "repo"),
+            "Downloading packages…",
+        )
+        self.assertEqual(
+            backend.operation_phase("(1/2) installing vlc", "repo"),
+            "Installing vlc…",
+        )
+
+    def test_cancel_terminates_aur_build_process_group(self):
+        child = unittest.mock.Mock(pid=4242)
+        child.poll.return_value = None
+        with patch.object(backend.os, "getpgid", return_value=4242), \
+             patch.object(backend.os, "killpg") as killpg:
+            backend.ACTIVE_CHILD = child
+            try:
+                with self.assertRaises(backend.Cancelled):
+                    backend.on_cancel(signal.SIGTERM, None)
+                killpg.assert_called_once_with(4242, signal.SIGTERM)
+            finally:
+                backend.ACTIVE_CHILD = None
+
     @patch.object(backend.shutil, "which", return_value=None)
     def test_missing_aur_helper_gives_clear_error(self, _which):
         with self.assertRaisesRegex(RuntimeError, "paru or yay"):
@@ -285,8 +387,7 @@ class SearchTests(unittest.TestCase):
     @patch.object(backend.subprocess, "Popen")
     @patch.object(backend, "installed", return_value={"installed-package"})
     def test_remove_cleans_unused_dependencies(self, _installed, popen):
-        popen.return_value.returncode = 0
-        popen.return_value.communicate.return_value = ("", "")
+        popen.return_value.wait.return_value = 0
         backend.apply("remove", "repo", "installed-package", "")
         self.assertEqual(
             popen.call_args.args[0],
@@ -296,8 +397,7 @@ class SearchTests(unittest.TestCase):
     @patch.object(backend.subprocess, "Popen")
     @patch.object(backend, "installed", return_value=set())
     def test_repo_install_uses_graphical_polkit_agent(self, _installed, popen):
-        popen.return_value.returncode = 0
-        popen.return_value.communicate.return_value = ("", "")
+        popen.return_value.wait.return_value = 0
         backend.apply("install", "repo", "vlc", "")
         self.assertEqual(
             popen.call_args.args[0],

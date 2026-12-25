@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import threading
 import time
 
 import gi
@@ -25,13 +26,16 @@ class Installer:
         self.running = False
         self.cancelling = False
         self.action = "Remove" if selection["mode"] == "remove" else "Install"
+        self.names = selection.get("targets") or [selection["name"]]
+        self.completed = False
 
         self.window = Gtk.ApplicationWindow(application=application)
         application.hold()
         self.window.connect("destroy", lambda *_: application.release())
         self.window.set_title(f"{self.action} {selection['name'] or 'web app'}")
-        self.window.set_default_size(460, 235)
-        self.window.set_resizable(False)
+        # Nexora Shell's secure PolkitPanel requests 480 logical pixels.
+        self.window.set_default_size(480, 320)
+        self.window.set_resizable(True)
         self.window.add_css_class("apex-installer")
         header = Gtk.HeaderBar()
         header.set_title_widget(Gtk.Label(label=f"{self.action} · {selection['category']}"))
@@ -47,7 +51,14 @@ class Installer:
             f"window.apex-installer headerbar {{"
             f" background-color: rgb({r},{g},{b}); color: {foreground}; }}"
             f"window.apex-installer > box {{ background-color: rgb({r},{g},{b}); }}"
-            ".apex-installer .heading { font-size: 20px; font-weight: bold; }"
+            ".apex-installer .heading { font-size: 22px; font-weight: 700; }"
+            f".apex-installer .package-details {{"
+            f" background-color: rgba({r},{g},{b},0.7);"
+            f" border: 1px solid {accent}; border-radius: 12px;"
+            f" padding: 12px; color: {foreground}; }}"
+            f".apex-installer progressbar progress {{ background-color: {accent};"
+            f" border-radius: 6px; min-height: 6px; }}"
+            ".apex-installer progressbar trough { min-height: 6px; border-radius: 6px; }"
         )
         Gtk.StyleContext.add_provider_for_display(
             self.window.get_display(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
@@ -60,12 +71,28 @@ class Installer:
         box.set_margin_end(24)
         self.window.set_child(box)
 
-        title = Gtk.Label(label=selection["name"] or "New web app", xalign=0)
-        title.add_css_class("heading")
-        box.append(title)
-        subtitle = Gtk.Label(label=selection["subtitle"] or "Helium web app", xalign=0)
+        self.title = Gtk.Label(
+            label=(f"{len(self.names)} packages" if len(self.names) > 1
+                   else selection["name"] or "New web app"),
+            xalign=0, wrap=True,
+        )
+        self.title.add_css_class("heading")
+        box.append(self.title)
+        subtitle = Gtk.Label(label=selection["subtitle"] or "Web app", xalign=0, wrap=True)
         subtitle.add_css_class("dim-label")
         box.append(subtitle)
+
+        self.details = Gtk.Label(label="Checking package details…", xalign=0, wrap=True)
+        self.details.set_selectable(True)
+        self.details.add_css_class("package-details")
+        details_scroll = Gtk.ScrolledWindow()
+        details_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        details_scroll.set_min_content_height(72)
+        details_scroll.set_max_content_height(150)
+        details_scroll.set_child(self.details)
+        if selection["category"] in {"repo", "aur"} and selection["mode"] == "install":
+            box.append(details_scroll)
+            threading.Thread(target=self.load_details, daemon=True).start()
 
         self.name = None
         self.url = None
@@ -104,6 +131,10 @@ class Installer:
             xalign=0, wrap=True,
         )
         box.append(self.status)
+        self.progress = Gtk.ProgressBar()
+        self.progress.set_show_text(False)
+        self.progress.set_visible(False)
+        box.append(self.progress)
         buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         buttons.set_halign(Gtk.Align.END)
         box.append(buttons)
@@ -115,6 +146,7 @@ class Installer:
         self.confirm_button.set_sensitive(changes_enabled)
         self.confirm_button.connect("clicked", self.confirm)
         buttons.append(self.confirm_button)
+        self.window.set_default_widget(self.confirm_button)
         shortcuts = Gtk.ShortcutController()
         shortcuts.add_shortcut(
             Gtk.Shortcut.new(
@@ -124,6 +156,36 @@ class Installer:
         )
         self.window.add_controller(shortcuts)
         self.window.present()
+
+    def load_details(self):
+        try:
+            result = subprocess.run(
+                [sys.executable, BACKEND, "details", self.selection["category"],
+                 " ".join(self.names)],
+                capture_output=True, text=True, timeout=25, check=True,
+            )
+            details = json.loads(result.stdout)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            details = [{"name": name} for name in self.names]
+        GLib.idle_add(self.render_details, details)
+
+    def render_details(self, details):
+        lines = []
+        for item in details:
+            summary = item["name"]
+            if item.get("version"):
+                summary += f"  ·  {item['version']}"
+            if item.get("download"):
+                summary += f"  ·  Download {item['download']}"
+            lines.append(summary)
+            if item.get("description"):
+                lines.append(f"  {item['description']}")
+        if self.selection["category"] == "repo":
+            lines.append("Download size is per package; dependencies may add more.")
+        else:
+            lines.append("AUR download/build size is not available before installation.")
+        self.details.set_label("\n".join(lines))
+        return False
 
     def notify(self, message):
         subprocess.Popen(["notify-send", "-a", "Noctalia package manager", message])
@@ -149,7 +211,7 @@ class Installer:
         chooser.show()
 
     def confirm(self, *_args):
-        if self.running or not self.changes_enabled:
+        if self.running or self.completed or not self.changes_enabled:
             return
         name = self.name.get_text() if self.name else self.selection["name"]
         extra = (
@@ -167,15 +229,25 @@ class Installer:
             args.append(self.custom_icon.get_text().strip())
         self.running = True
         self.status.set_label(
-            "Installing in terminal. Enter your password if prompted." if self.selection["category"] == "aur"
+            "Preparing AUR build… Authenticate in the password popup when prompted."
+            if self.selection["category"] == "aur" and self.selection["mode"] == "install"
             else "Creating web app…" if self.selection["category"] == "web"
-            else "Working… Authenticate in the password popup."
+            else "Waiting for authorization… Use the password popup when prompted."
         )
+        self.progress.set_fraction(0)
+        self.progress.set_visible(True)
         self.confirm_button.set_sensitive(False)
-        if self.selection["category"] == "aur" and self.selection["mode"] == "install":
-            subprocess.Popen(["kitty", "-e", *args], start_new_session=True)
-        else:
+        self.confirm_button.set_visible(False)
+        self.title.set_label("Preparing installation…" if self.action == "Install" else "Preparing removal…")
+        try:
             self.start_backend(args)
+        except OSError as exc:
+            self.running = False
+            self.progress.set_visible(False)
+            self.confirm_button.set_sensitive(True)
+            self.confirm_button.set_visible(True)
+            self.status.set_label(f"Could not start installation: {exc}")
+            return
         GLib.timeout_add(400, self.poll)
 
     def start_backend(self, args):
@@ -184,6 +256,9 @@ class Installer:
         return False
 
     def poll(self):
+        if not self.running:
+            return False
+        self.progress.pulse()
         if not self.status_path or not self.status_path.exists():
             return True
         try:
@@ -191,15 +266,44 @@ class Installer:
         except (OSError, ValueError):
             return True
         if result.get("status") == "running":
+            message = result.get("message")
+            if message:
+                self.status.set_label(message)
+                self.title.set_label(
+                    "Authentication required" if "authorization" in message.lower()
+                    else "Installing packages…" if self.action == "Install"
+                    else "Removing packages…"
+                )
             return True
         state = result.get("status")
         if state == "done":
-            self.notify(f"{self.action} complete: {self.selection['name'] or 'web app'}")
+            count = len(self.names)
+            label = (f"{count} packages" if count > 1
+                     else self.names[0] or "web app")
+            self.title.set_label(f"{self.action} complete")
+            self.status.set_label(f"{label} {'installed' if self.action == 'Install' else 'removed'} successfully.")
+            self.progress.set_fraction(1)
+            self.progress.set_visible(True)
+            self.cancel_button.set_label("Close")
+            self.cancel_button.set_sensitive(True)
+            self.running = False
+            self.completed = True
+            self.notify(f"{self.action} complete: {label}")
+            GLib.timeout_add(3000, self.close_after_success)
         elif state == "cancelled":
             self.notify("Cancellation requested. Check package state before retrying.")
+            self.running = False
+            self.window.close()
         else:
-            self.notify("Operation failed: " + str(result.get("message", "Unknown error"))[:180])
-        self.running = False
+            message = str(result.get("message", "Unknown error"))[-350:]
+            self.status.set_label("Operation failed: " + message)
+            self.progress.set_visible(False)
+            self.cancel_button.set_label("Close")
+            self.cancel_button.set_sensitive(True)
+            self.running = False
+        return False
+
+    def close_after_success(self):
         self.window.close()
         return False
 
@@ -217,6 +321,7 @@ class Installer:
     def on_close(self, *_args):
         if self.running:
             self.cancel()
+            return True
         return False
 
 

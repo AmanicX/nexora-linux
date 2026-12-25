@@ -158,6 +158,12 @@ window-rule {
     open-floating true
 }
 
+// Match the centered 480px Nexora Shell polkit panel when installing packages.
+window-rule {
+    match app-id="^dev[.]apex[.]NoctaliaInstaller$"
+    open-floating true
+}
+
 debug {
     honor-xdg-activation-with-invalid-serial
 }

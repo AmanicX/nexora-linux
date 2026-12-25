@@ -2,8 +2,8 @@
 local M = {}
 local categories = {
   install = {
-    { id = "repo", title = "Official packages", subtitle = "Search pacman repositories", glyph = "package" },
-    { id = "aur", title = "AUR packages", subtitle = "Search the AUR with paru or yay", glyph = "package-import" },
+    { id = "repo", title = "Official packages", subtitle = 'Search or enter "app1" "app2" to install together', glyph = "package" },
+    { id = "aur", title = "AUR packages", subtitle = 'Search or enter "app1" "app2" to install together', glyph = "package-import" },
     { id = "tui", title = "Terminal apps", subtitle = "Browse curated TUI packages", glyph = "terminal" },
     { id = "web", title = "Web app", subtitle = "Create a desktop launcher for a website", glyph = "world" },
     { id = "winexe", title = "Windows app", subtitle = "Test an .exe with Wine before adding it", glyph = "brand-windows" },
@@ -142,11 +142,15 @@ function M.query(text, legacyText)
     for index, row in ipairs(rows) do
       local id = "item:" .. index
       pending[id] = { mode = mode, category = category, name = row.name,
-        subtitle = row.subtitle }
+        subtitle = row.subtitle, targets = row.targets }
       local glyph = "package"
       if category == "tui" then glyph = "terminal" end
       if category == "web" then glyph = "world" end
-      table.insert(display, { id = id, title = row.name,
+      local title = row.name
+      if row.targets and #row.targets > 1 then
+        title = table.concat(row.targets, " + ")
+      end
+      table.insert(display, { id = id, title = title,
         subtitle = row.subtitle, glyph = glyph })
     end
     if #display == 0 then
