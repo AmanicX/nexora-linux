@@ -1,5 +1,20 @@
 # Changelog
 
+## v3.1.0 — Major packager upgrade and installation popup design
+
+- Redesign the centered package confirmation popup with package descriptions,
+  versions, official-repo download sizes, activity phases, Enter confirmation,
+  and a three-second success state with notification. Authentication remains in
+  Nexora Shell's secure polkit panel; the installer matches its 480px width.
+- Install up to 20 official or AUR packages in one transaction. Search and press
+  Enter to **select** packages without opening the installer; keep searching,
+  remove selections or clear the list, then explicitly choose **Install selected**
+  to open confirmation. Quoted batch names remain supported.
+- Run AUR builds headlessly instead of opening Kitty; show indeterminate
+  progress rather than an invented percentage. Add backend, popup, and
+  launcher-selection regression tests.
+- Nexora Shell stays at v0.2.1 because v0.3 is not yet published upstream.
+
 ## v3.0.9 — Interactive GPU vendor selection & legacy GTX 10-series prompt
 
 - Remove automatic `lspci` GPU vendor detection from `modules/00-detect.sh` and
