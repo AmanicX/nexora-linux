@@ -10,7 +10,8 @@ import time
 import gi
 
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gio, GLib, Gtk
+gi.require_version("Gdk", "4.0")
+from gi.repository import Gdk, Gio, GLib, Gtk
 
 BACKEND = str(Path(__file__).with_name("backend.py"))
 
@@ -57,9 +58,9 @@ class Installer:
             f" background-color: rgb({r},{g},{b}); color: {foreground}; }}"
             f"window.apex-installer > box {{ background-color: rgb({r},{g},{b}); }}"
             ".apex-installer .heading { font-size: 22px; font-weight: 700; }"
-            f".apex-installer .package-details {{"
-            f" background-color: rgba(255,255,255,0.06);"
-            f" border-radius: 10px; padding: 12px; color: {foreground}; }}"
+            ".apex-installer scrolledwindow.package-list,"
+            ".apex-installer scrolledwindow.package-list viewport {"
+            " background-color: transparent; border: none; box-shadow: none; }"
             ".apex-installer .progress-count { font-weight: 600; }"
             f".apex-installer progressbar progress {{ background-color: {accent};"
             f" border-radius: 6px; min-height: 6px; }}"
@@ -88,15 +89,17 @@ class Installer:
         box.append(subtitle)
 
         self.details = Gtk.Label(label=format_names(self.names), xalign=0, wrap=True)
-        self.details.set_selectable(True)
-        self.details.add_css_class("package-details")
-        details_scroll = Gtk.ScrolledWindow()
-        details_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        details_scroll.set_min_content_height(min(len(self.names), 6) * 26 + 16)
-        details_scroll.set_max_content_height(172)
-        details_scroll.set_child(self.details)
         if selection["category"] in {"repo", "aur"} and selection["mode"] == "install":
-            box.append(details_scroll)
+            if len(self.names) > 6:
+                details_scroll = Gtk.ScrolledWindow()
+                details_scroll.add_css_class("package-list")
+                details_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+                details_scroll.set_min_content_height(144)
+                details_scroll.set_max_content_height(144)
+                details_scroll.set_child(self.details)
+                box.append(details_scroll)
+            else:
+                box.append(self.details)
 
         self.name = None
         self.url = None
@@ -161,15 +164,25 @@ class Installer:
         self.confirm_button.connect("clicked", self.confirm)
         buttons.append(self.confirm_button)
         self.window.set_default_widget(self.confirm_button)
-        shortcuts = Gtk.ShortcutController()
-        shortcuts.add_shortcut(
-            Gtk.Shortcut.new(
-                Gtk.KeyvalTrigger.new(0xFF0D, 0),  # Return
-                Gtk.CallbackAction.new(lambda *_: self.confirm() or True),
-            )
-        )
-        self.window.add_controller(shortcuts)
+        # Capture Enter before a focused Cancel button can activate itself.
+        keys = Gtk.EventControllerKey()
+        keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        keys.connect("key-pressed", self.on_key_pressed)
+        self.window.add_controller(keys)
         self.window.present()
+        if self.name:
+            self.name.grab_focus()
+        else:
+            self.confirm_button.grab_focus()
+
+    def on_key_pressed(self, _controller, keyval, _keycode, _state):
+        if keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter, Gdk.KEY_ISO_Enter):
+            # Keep the web-app name field's Enter-to-URL focus handoff.
+            if self.name and self.name.has_focus():
+                return False
+            self.confirm()
+            return True
+        return False
 
     def notify(self, message):
         subprocess.Popen(["notify-send", "-a", "Noctalia package manager", message])

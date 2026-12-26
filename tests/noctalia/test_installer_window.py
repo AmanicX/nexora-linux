@@ -73,6 +73,45 @@ class InstallerWindowTests(unittest.TestCase):
                 installer.close_after_success()
                 installer.window.close.assert_called_once()
 
+    def test_enter_confirms_once_and_never_cancels_running_install(self):
+        for key in (
+            window_module.Gdk.KEY_Return,
+            window_module.Gdk.KEY_KP_Enter,
+            window_module.Gdk.KEY_ISO_Enter,
+        ):
+            with self.subTest(key=key), tempfile.TemporaryDirectory() as directory:
+                installer = self.make_installer(directory)
+                installer.cancel = Mock(wraps=installer.cancel)
+                with patch.object(window_module.subprocess, "Popen") as popen, \
+                     patch.object(window_module.GLib, "timeout_add"):
+                    self.assertTrue(installer.on_key_pressed(None, key, 0, 0))
+                    self.assertTrue(installer.running)
+                    self.assertTrue(installer.on_key_pressed(None, key, 0, 0))
+                    popen.assert_called_once()
+                    installer.cancel.assert_not_called()
+                    self.assertFalse(
+                        installer.on_key_pressed(None, window_module.Gdk.KEY_space, 0, 0)
+                    )
+                    installer.cancel()
+                    self.assertTrue(installer.cancelling)
+                    self.assertEqual(popen.call_count, 2)
+
+    def test_enter_in_web_app_name_still_moves_to_url(self):
+        with tempfile.TemporaryDirectory() as directory:
+            installer = self.make_installer(directory)
+            installer.name = Mock()
+            installer.name.has_focus.return_value = True
+            installer.confirm = Mock()
+            self.assertFalse(installer.on_key_pressed(
+                None, window_module.Gdk.KEY_Return, 0, 0
+            ))
+            installer.confirm.assert_not_called()
+            installer.name.has_focus.return_value = False
+            self.assertTrue(installer.on_key_pressed(
+                None, window_module.Gdk.KEY_Return, 0, 0
+            ))
+            installer.confirm.assert_called_once()
+
     def test_running_phase_is_shown_in_popup(self):
         with tempfile.TemporaryDirectory() as directory:
             installer = self.make_installer(directory)
