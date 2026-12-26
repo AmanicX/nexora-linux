@@ -131,6 +131,48 @@ class InstallerWindowTests(unittest.TestCase):
             "vlc\nfirefox\ngimp",
         )
 
+    def test_popup_has_no_own_border_and_uses_theme_progress_color(self):
+        for accent, surface, foreground, on_primary in (
+            ("#B58FFF", "#000000", "#E8D8FF", "#000000"),
+            ("#0969DA", "#FFFFFF", "#1F2328", "#FFFFFF"),
+        ):
+            with self.subTest(accent=accent):
+                css = window_module.installer_css(
+                    accent, surface, foreground, on_primary
+                )
+                self.assertIn(f"background-color: {surface}; color: {foreground};", css)
+                self.assertIn("border: none; box-shadow: none;", css)
+                self.assertIn(f"progressbar progress {{ background-color: {accent};", css)
+                self.assertIn(
+                    f"button.suggested-action {{ background-color: {accent};"
+                    f" color: {on_primary};", css,
+                )
+                self.assertNotIn("border: 2px", css)
+
+    def test_open_popup_follows_generated_shell_gtk_palette(self):
+        with tempfile.TemporaryDirectory() as directory:
+            installer = self.make_installer(directory)
+            installer.css_provider = Mock()
+            installer.theme_file = Path(directory) / "noctalia.css"
+            file = window_module.Gio.File.new_for_path(str(installer.theme_file))
+            installer.theme_file.write_text(
+                "@define-color accent_bg_color #B58FFF;\n"
+                "@define-color accent_fg_color #000000;\n"
+                "@define-color window_bg_color #000000;\n"
+                "@define-color window_fg_color #E8D8FF;\n"
+            )
+            installer.on_theme_changed(
+                None, file, None, window_module.Gio.FileMonitorEvent.CHANGES_DONE_HINT
+            )
+            css = installer.css_provider.load_from_data.call_args.args[0]
+            self.assertIn("progressbar progress { background-color: #B58FFF;", css)
+            self.assertIn("background-color: #000000; color: #E8D8FF;", css)
+            installer.css_provider.reset_mock()
+            installer.on_theme_changed(
+                None, file, None, window_module.Gio.FileMonitorEvent.DELETED
+            )
+            installer.css_provider.load_from_data.assert_not_called()
+
     def test_reported_install_progress_fills_bar_and_counter(self):
         with tempfile.TemporaryDirectory() as directory:
             installer = self.make_installer(directory)

@@ -20,6 +20,12 @@ local rows = {}
 local query = nil
 local launched = {}
 local payload = nil
+local colors = {
+  primary = "#B58FFF",
+  surface = "#000000",
+  on_surface = "#E8D8FF",
+  on_primary = "#000000",
+}
 launcher = {
   setResults = function(_, result) rows = result end,
   setQuery = function(value) query = value end,
@@ -31,7 +37,7 @@ noctalia = {
   pluginDir = function() return "/fake" end,
   pluginDataDir = function() return "/fake-data" end,
   getConfig = function() return true end,
-  getColor = function() return nil end,
+  getColor = function(role) return colors[role] end,
   notifyError = function(_, message) error(message) end,
   json = {
     decode = function(text)
@@ -78,11 +84,21 @@ search("")
 assert(rows[1].title == "Install selected (2)")
 select("Install selected (2)")
 assert(#launched == 1 and launched[1][2] == "/fake/installer_window.py")
+assert(launched[1][6] == "#B58FFF" and launched[1][7] == "#000000")
+assert(launched[1][8] == "#E8D8FF" and launched[1][9] == "#000000")
 assert(payload.category == category and #payload.targets == 2)
 assert(payload.targets[1] == "vlc" and payload.targets[2] == "firefox")
 assert(#launched == 1, "opening confirmation must not apply packages")
 search("")
 assert(rows[1].title ~= "Install selected (2)", "checkout clears the selection")
+colors.primary = "#58A6FF"
+colors.surface = "#010409"
+search("vl")
+select("vlc")
+search("")
+select("Install selected (1)")
+assert(launched[2][6] == "#58A6FF" and launched[2][7] == "#010409",
+  "new popups must use the current shell palette")
 print("ok")
 """
 

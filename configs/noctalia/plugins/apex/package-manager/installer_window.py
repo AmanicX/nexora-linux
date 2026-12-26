@@ -2,7 +2,9 @@
 """Movable GTK confirmation and progress window for launcher operations."""
 
 import json
+import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import time
@@ -14,14 +16,68 @@ gi.require_version("Gdk", "4.0")
 from gi.repository import Gdk, Gio, GLib, Gtk
 
 BACKEND = str(Path(__file__).with_name("backend.py"))
+HEX_COLOR = re.compile(r"#[0-9a-fA-F]{6}\Z")
+GTK_PALETTE = re.compile(
+    r"@define-color\s+(accent_bg_color|accent_fg_color|window_bg_color|window_fg_color)"
+    r"\s+(#[0-9a-fA-F]{6})\s*;"
+)
 
 
 def format_names(names):
     return "\n".join(names)
 
 
+def gtk_theme_colors(path):
+    """Read Nexora's generated GTK palette when it changes while a popup is open."""
+    try:
+        colors = dict(GTK_PALETTE.findall(path.read_text(encoding="utf-8")))
+    except OSError:
+        return None
+    if len(colors) != 4:
+        return None
+    return (
+        colors["accent_bg_color"], colors["window_bg_color"],
+        colors["window_fg_color"], colors["accent_fg_color"],
+    )
+
+
+def installer_css(accent, surface, foreground, on_primary):
+    accent, surface, foreground, on_primary = (
+        color if isinstance(color, str) and HEX_COLOR.fullmatch(color) else fallback
+        for color, fallback in zip(
+            (accent, surface, foreground, on_primary),
+            ("#7FC8FF", "#0B0E13", "#FFFFFF", "#000000"),
+        )
+    )
+    track = "#" + "".join(
+        f"{round(int(surface[i:i + 2], 16) * 0.82 + int(accent[i:i + 2], 16) * 0.18):02x}"
+        for i in (1, 3, 5)
+    )
+    return (
+        f"window.apex-installer, window.apex-installer.background {{"
+        f" background-color: {surface}; color: {foreground};"
+        " border: none; box-shadow: none; }"
+        f"window.apex-installer headerbar {{"
+        f" background-color: {surface}; color: {foreground};"
+        " border: none; box-shadow: none; }"
+        f"window.apex-installer > box {{ background-color: {surface}; }}"
+        ".apex-installer .heading { font-size: 22px; font-weight: 700; }"
+        ".apex-installer scrolledwindow.package-list,"
+        ".apex-installer scrolledwindow.package-list viewport {"
+        " background-color: transparent; border: none; box-shadow: none; }"
+        ".apex-installer .progress-count { font-weight: 600; }"
+        f".apex-installer button.suggested-action {{"
+        f" background-color: {accent}; color: {on_primary}; border: none; }}"
+        f".apex-installer progressbar progress {{ background-color: {accent};"
+        f" border-radius: 6px; min-height: 6px; }}"
+        f".apex-installer progressbar trough {{ background-color: {track};"
+        " min-height: 6px; border-radius: 6px; }"
+    )
+
+
 class Installer:
-    def __init__(self, application, selection, data_dir, changes_enabled, accent, surface, foreground):
+    def __init__(self, application, selection, data_dir, changes_enabled,
+                 accent, surface, foreground, on_primary):
         self.application = application
         self.selection = selection
         self.data_dir = Path(data_dir)
@@ -48,27 +104,23 @@ class Installer:
         self.window.set_titlebar(header)
         self.window.connect("close-request", self.on_close)
 
-        css = Gtk.CssProvider()
-        r, g, b = (int(surface[i:i + 2], 16) for i in (1, 3, 5))
-        css.load_from_data(
-            f"window.apex-installer, window.apex-installer.background {{"
-            f" background-color: rgb({r},{g},{b});"
-            f" color: {foreground}; border: 2px solid {accent}; }}"
-            f"window.apex-installer headerbar {{"
-            f" background-color: rgb({r},{g},{b}); color: {foreground}; }}"
-            f"window.apex-installer > box {{ background-color: rgb({r},{g},{b}); }}"
-            ".apex-installer .heading { font-size: 22px; font-weight: 700; }"
-            ".apex-installer scrolledwindow.package-list,"
-            ".apex-installer scrolledwindow.package-list viewport {"
-            " background-color: transparent; border: none; box-shadow: none; }"
-            ".apex-installer .progress-count { font-weight: 600; }"
-            f".apex-installer progressbar progress {{ background-color: {accent};"
-            f" border-radius: 6px; min-height: 6px; }}"
-            ".apex-installer progressbar trough { min-height: 6px; border-radius: 6px; }"
-        )
+        self.css_provider = Gtk.CssProvider()
+        self.apply_theme(accent, surface, foreground, on_primary)
         Gtk.StyleContext.add_provider_for_display(
-            self.window.get_display(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+            self.window.get_display(), self.css_provider, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1
         )
+        config_home = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+        self.theme_file = config_home / "gtk-4.0" / "noctalia.css"
+        self.theme_monitor = None
+        if self.theme_file.parent.is_dir():
+            try:
+                self.theme_monitor = Gio.File.new_for_path(
+                    str(self.theme_file.parent)
+                ).monitor_directory(Gio.FileMonitorFlags.NONE, None)
+            except GLib.Error:
+                pass
+            else:
+                self.theme_monitor.connect("changed", self.on_theme_changed)
 
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
         box.set_margin_top(22)
@@ -174,6 +226,22 @@ class Installer:
             self.name.grab_focus()
         else:
             self.confirm_button.grab_focus()
+
+    def apply_theme(self, accent, surface, foreground, on_primary):
+        self.css_provider.load_from_data(
+            installer_css(accent, surface, foreground, on_primary)
+        )
+
+    def on_theme_changed(self, _monitor, file, _other_file, event):
+        if (file.get_basename() != self.theme_file.name or event not in {
+            Gio.FileMonitorEvent.CHANGES_DONE_HINT,
+            Gio.FileMonitorEvent.CREATED,
+            Gio.FileMonitorEvent.MOVED_IN,
+        }):
+            return
+        colors = gtk_theme_colors(self.theme_file)
+        if colors:
+            self.apply_theme(*colors)
 
     def on_key_pressed(self, _controller, keyval, _keycode, _state):
         if keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter, Gdk.KEY_ISO_Enter):
@@ -345,8 +413,8 @@ class Installer:
 
 
 def main():
-    if len(sys.argv) != 7:
-        raise SystemExit("Usage: installer_window.py selection-json data-dir allow-changes accent surface foreground")
+    if len(sys.argv) != 8:
+        raise SystemExit("Usage: installer_window.py selection-json data-dir allow-changes accent surface foreground on-primary")
     selection = json.loads(sys.argv[1])
     if selection.get("mode") not in {"install", "remove"} or selection.get("category") not in {
         "repo", "packages", "aur", "tui", "web"
@@ -360,7 +428,7 @@ def main():
         "activate",
         lambda app: holder.append(Installer(
             app, selection, sys.argv[2], sys.argv[3] == "true",
-            sys.argv[4], sys.argv[5], sys.argv[6],
+            sys.argv[4], sys.argv[5], sys.argv[6], sys.argv[7],
         ))
     )
     application.run([])

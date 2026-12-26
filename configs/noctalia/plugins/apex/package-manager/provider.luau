@@ -26,6 +26,13 @@ local function basketCategory(category)
   return category
 end
 
+local function installerColors()
+  return noctalia.getColor("primary") or "#7FC8FF",
+    noctalia.getColor("surface") or "#0B0E13",
+    noctalia.getColor("on_surface") or "#FFFFFF",
+    noctalia.getColor("on_primary") or "#000000"
+end
+
 local function basketRows(category)
   local source = basketCategory(category)
   local names = basket[source]
@@ -240,13 +247,12 @@ function M.activate(id, legacyId)
         noctalia.notifyError("Package manager", "Could not open installer window")
         return
       end
+      local accent, surface, foreground, onPrimary = installerColors()
       if noctalia.runAsync({
         "python3", noctalia.pluginDir() .. "/installer_window.py",
         payload, dir,
         noctalia.getConfig("enable_changes") == true and "true" or "false",
-        noctalia.getColor("primary") or "#D95757",
-        "#0B0E13",
-        noctalia.getColor("on_surface") or "#FFFFFF",
+        accent, surface, foreground, onPrimary,
       }) then
         basket[source] = {}
       else
@@ -307,13 +313,12 @@ function M.activate(id, legacyId)
       noctalia.notifyError("Package manager", "Could not open installer window")
       return
     end
+    local accent, surface, foreground, onPrimary = installerColors()
     local started = noctalia.runAsync({
       "python3", noctalia.pluginDir() .. "/installer_window.py",
       payload, dir,
       noctalia.getConfig("enable_changes") == true and "true" or "false",
-      noctalia.getColor("primary") or "#D95757",
-      "#0B0E13",
-      noctalia.getColor("on_surface") or "#FFFFFF",
+      accent, surface, foreground, onPrimary,
     })
     if not started then
       noctalia.notifyError("Package manager", "Could not start installer window")
