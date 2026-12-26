@@ -21,6 +21,8 @@ class InstallerWindowTests(unittest.TestCase):
         installer.names = ["example-bin"]
         installer.completed = False
         installer.progress_determinate = False
+        installer.download_determinate = False
+        installer.download_known = False
         installer.progress_total = 1
         installer.data_dir = Path(directory)
         installer.changes_enabled = True
@@ -38,6 +40,11 @@ class InstallerWindowTests(unittest.TestCase):
         installer.progress_row = Mock()
         installer.progress_row.get_visible.return_value = True
         installer.progress = Mock()
+        installer.download_row = Mock()
+        installer.download_label = Mock()
+        installer.download_percent = Mock()
+        installer.download_bar = Mock()
+        installer.download_bar.get_visible.return_value = True
         installer.confirm_button = Mock()
         installer.cancel_button = Mock()
         installer.window = Mock()
@@ -130,6 +137,57 @@ class InstallerWindowTests(unittest.TestCase):
             window_module.format_names(["vlc", "firefox", "gimp"]),
             "vlc\nfirefox\ngimp",
         )
+
+    def test_repo_sizes_are_shown_without_descriptions(self):
+        text = window_module.format_package_sizes([{
+            "name": "vlc", "download": "6.40 MiB",
+            "installed_size": "38.0 MiB", "description": "Media player",
+        }])
+        self.assertIn("Download 6.40 MiB · Disk 38.0 MiB", text)
+        self.assertNotIn("Media player", text)
+        self.assertIn("dependencies may use more space", text)
+
+    def test_repo_download_bytes_fill_separate_bar(self):
+        with tempfile.TemporaryDirectory() as directory:
+            installer = self.make_installer(directory)
+            installer.selection["category"] = "repo"
+            with patch.object(window_module.subprocess, "Popen"), \
+                 patch.object(window_module.GLib, "timeout_add"):
+                installer.confirm()
+            installer.status_path.write_text(json.dumps({
+                "status": "running", "message": "Downloading packages…",
+                "download_bytes": 512, "download_total": 2048,
+                "download_files_done": 0, "download_files_total": 2,
+            }))
+            self.assertTrue(installer.poll())
+            installer.download_bar.set_fraction.assert_called_with(0.25)
+            installer.download_percent.set_label.assert_called_with("25%")
+            self.assertIn("512 B / 2.0 KiB", installer.download_label.set_label.call_args.args[0])
+            installer.percent_label.set_label.assert_called_with("0%")
+            installer.status_path.write_text(json.dumps({
+                "status": "running", "message": "Installing packages…",
+                "download_bytes": 2048, "download_total": 2048,
+                "download_files_done": 2, "download_files_total": 2,
+            }))
+            self.assertTrue(installer.poll())
+            installer.download_bar.set_fraction.assert_called_with(1)
+            installer.download_percent.set_label.assert_called_with("100%")
+
+    def test_aur_download_remains_indeterminate_until_build_finishes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            installer = self.make_installer(directory)
+            with patch.object(window_module.subprocess, "Popen"), \
+                 patch.object(window_module.GLib, "timeout_add"):
+                installer.confirm()
+                installer.status_path.write_text(json.dumps({
+                    "status": "running", "message": "Building AUR packages…"
+                }))
+                self.assertTrue(installer.poll())
+                installer.download_bar.pulse.assert_called()
+                installer.download_percent.set_label.assert_called_with("—")
+                installer.status_path.write_text(json.dumps({"status": "done"}))
+                self.assertFalse(installer.poll())
+                installer.download_bar.set_visible.assert_called_with(False)
 
     def test_popup_has_no_own_border_and_uses_theme_progress_color(self):
         for accent, surface, foreground, on_primary in (

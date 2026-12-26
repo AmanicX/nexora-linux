@@ -344,13 +344,47 @@ class SearchTests(unittest.TestCase):
     def test_repo_details_expose_download_size_and_description(self):
         result = subprocess.CompletedProcess(
             [], 0, "Name : vlc\nVersion : 3.0\n"
-                   "Description : Media player\nDownload Size : 11.45 MiB\n", ""
+                   "Description : Media player\nDownload Size : 11.45 MiB\n"
+                   "Installed Size : 34.1 MiB\n", ""
         )
         with patch.object(backend, "command", return_value=result):
             self.assertEqual(backend.package_details("repo", ["vlc"]), [{
                 "name": "vlc", "version": "3.0", "description": "Media player",
-                "download": "11.45 MiB",
+                "download": "11.45 MiB", "installed_size": "34.1 MiB",
             }])
+
+    def test_repo_plan_measures_real_cache_bytes_including_dependencies(self):
+        with tempfile.TemporaryDirectory() as directory:
+            cache = pathlib.Path(directory)
+            output = (
+                "vlc|1.0|2048|https://mirror.test/vlc-1.0-x86_64.pkg.tar.zst\n"
+                "libfoo|2.0|1024|https://mirror.test/libfoo-2.0-x86_64.pkg.tar.zst\n"
+                "cached|1.0|0|file:///var/cache/pacman/pkg/cached-1.0-x86_64.pkg.tar.zst\n"
+            )
+            def command(*args):
+                if args[0] == "pacman-conf":
+                    return subprocess.CompletedProcess(args, 0, str(cache) + "\n", "")
+                return subprocess.CompletedProcess(args, 0, output, "")
+            with patch.object(backend, "command", side_effect=command) as runner:
+                plan = backend.repo_download_plan(["vlc"])
+            self.assertEqual(runner.call_args_list[0].args[:4],
+                             ("pacman", "-Sp", "--needed", "--print-format"))
+            self.assertEqual(plan.snapshot(), {
+                "download_bytes": 0, "download_total": 3072,
+                "download_files_done": 0, "download_files_total": 2,
+            })
+            (cache / "vlc-1.0-x86_64.pkg.tar.zst.part").write_bytes(b"x" * 512)
+            self.assertEqual(plan.snapshot()["download_bytes"], 512)
+            (cache / "vlc-1.0-x86_64.pkg.tar.zst").write_bytes(b"x" * 2048)
+            (cache / "libfoo-2.0-x86_64.pkg.tar.zst").write_bytes(b"y" * 1024)
+            self.assertEqual(plan.snapshot()["download_files_done"], 2)
+            self.assertEqual(plan.snapshot()["download_bytes"], 3072)
+
+    def test_repo_download_plan_falls_back_when_metadata_is_unavailable(self):
+        with patch.object(backend, "command", return_value=subprocess.CompletedProcess(
+            [], 1, "", "repository unavailable"
+        )):
+            self.assertIsNone(backend.repo_download_plan(["vlc"]))
 
     def test_phase_updates_reflect_installer_output(self):
         self.assertEqual(
@@ -385,9 +419,10 @@ class SearchTests(unittest.TestCase):
                 "print('(3/3) installing firefox', flush=True)\n"
             )
             status = pathlib.Path(directory) / "operation-test.json"
-            backend.run_package_command(
-                ["python3", str(script)], status, selected=["vlc", "firefox"],
-            )
+            with patch.object(backend, "repo_download_plan", return_value=None):
+                backend.run_package_command(
+                    ["python3", str(script)], status, selected=["vlc", "firefox"],
+                )
             import json
             result = json.loads(status.read_text())
             self.assertEqual(result["progress_done"], 1)

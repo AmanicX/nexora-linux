@@ -17,7 +17,7 @@ import subprocess
 import sys
 import tempfile
 import uuid
-from urllib.parse import parse_qs, urljoin, urlsplit
+from urllib.parse import parse_qs, unquote, urljoin, urlsplit
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 
 from PIL import Image, UnidentifiedImageError
@@ -100,6 +100,7 @@ def package_details(category, names):
             "version": fields.get("Version", ""),
             # Package download only; dependency sizes are not included.
             "download": fields.get("Download Size", "") if category == "repo" else "",
+            "installed_size": fields.get("Installed Size", ""),
         })
     return result
 
@@ -152,17 +153,90 @@ class PackageProgress:
         return len(self.completed)
 
 
+class RepoDownloadPlan:
+    """Observe bytes of packages pacman itself plans to fetch (including dependencies)."""
+
+    def __init__(self, packages, caches):
+        self.packages = packages  # (filename, expected bytes) for uncached files
+        self.caches = caches
+        self.total = sum(size for _, size in packages)
+
+    def snapshot(self):
+        downloaded = 0
+        complete = 0
+        for filename, expected in self.packages:
+            partial_bytes = 0
+            for cache in self.caches:
+                target = cache / filename
+                try:
+                    if target.is_file() and not target.is_symlink():
+                        size = target.stat().st_size
+                        downloaded += min(size, expected)
+                        complete += size >= expected
+                        break
+                    partial = cache / (filename + ".part")
+                    if partial.is_file() and not partial.is_symlink():
+                        partial_bytes = max(partial_bytes, partial.stat().st_size)
+                except OSError:
+                    continue
+            else:
+                downloaded += min(partial_bytes, expected)
+        return {
+            "download_bytes": downloaded,
+            "download_total": self.total,
+            "download_files_done": complete,
+            "download_files_total": len(self.packages),
+        }
+
+
+def repo_download_plan(names):
+    """Use pacman's read-only dependency plan; never download during preflight."""
+    listing = command("pacman", "-Sp", "--needed", "--print-format",
+                      "%n|%v|%s|%l", "--", *names)
+    caches_result = command("pacman-conf", "CacheDir")
+    if listing.returncode or caches_result.returncode:
+        return None
+    caches = [Path(line) for line in caches_result.stdout.splitlines() if Path(line).is_dir()]
+    if not caches:
+        return None
+    packages = []
+    for line in listing.stdout.splitlines():
+        columns = line.split("|", 3)
+        if len(columns) != 4:
+            return None
+        _name, _version, size_text, url = columns
+        try:
+            size = int(size_text)
+        except ValueError:
+            return None
+        if size <= 0:  # pacman reports cached packages as zero bytes needed.
+            continue
+        parsed = urlsplit(url)
+        filename = Path(unquote(parsed.path)).name
+        if parsed.scheme not in {"https", "http"} or not re.fullmatch(
+            r"[a-zA-Z0-9@._+:-]+[.]pkg[.]tar[.](?:zst|xz|gz|bz2|lz4)", filename
+        ):
+            return None
+        packages.append((filename, size))
+    return RepoDownloadPlan(packages, caches)
+
+
 def run_package_command(argv, status_path=None, category="repo", aur=False, selected=()):
     """Run headlessly; count completed selected installs, not unknown downloads."""
     global ACTIVE_CHILD
     progress = PackageProgress(selected)
+    phase = "Preparing AUR packages…" if aur else "Waiting for authorization…"
+    plan = repo_download_plan(selected) if status_path and selected and category != "aur" else None
+    download_state = plan.snapshot() if plan else {}
+    if status_path and plan:
+        write_status(status_path, "running", phase, progress_done=0,
+                     progress_total=len(progress.selected), **download_state)
     with tempfile.TemporaryFile() as output:
         ACTIVE_CHILD = subprocess.Popen(
             argv, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT,
             start_new_session=aur,
         )
         cursor = 0
-        phase = ""
         progress_done = 0
         try:
             while True:
@@ -180,11 +254,24 @@ def run_package_command(argv, status_path=None, category="repo", aur=False, sele
                     next_phase = operation_phase(text, category)
                     next_done = progress.feed(text)
                     new_phase = next_phase or phase
-                    if status_path and (next_done != progress_done or new_phase != phase):
+                    new_download = plan.snapshot() if plan else {}
+                    if status_path and (
+                        next_done != progress_done or new_phase != phase
+                        or new_download != download_state
+                    ):
                         write_status(status_path, "running", new_phase,
-                                     progress_done=next_done, progress_total=len(progress.selected))
+                                     progress_done=next_done, progress_total=len(progress.selected),
+                                     **new_download)
                     progress_done = next_done
                     phase = new_phase
+                    download_state = new_download
+                if plan and code is None:
+                    new_download = plan.snapshot()
+                    if new_download != download_state and status_path:
+                        write_status(status_path, "running", phase,
+                                     progress_done=progress_done, progress_total=len(progress.selected),
+                                     **new_download)
+                    download_state = new_download
                 if code is not None:
                     break
         except Cancelled:
@@ -499,13 +586,19 @@ def apply(mode, category, name, extra, custom_icon="", status_path=None):
                         selected=pending if mode == "install" else ())
 
 
-def write_status(path, status, message="", *, progress_done=None, progress_total=None):
+def write_status(path, status, message="", *, progress_done=None, progress_total=None,
+                 download_bytes=None, download_total=None,
+                 download_files_done=None, download_files_total=None):
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     temp = target.with_name(target.name + ".tmp")
     data = {"status": status, "message": message, "pid": os.getpid()}
     if progress_done is not None and progress_total:
         data.update(progress_done=progress_done, progress_total=progress_total)
+    if download_total is not None:
+        data.update(download_bytes=download_bytes, download_total=download_total,
+                    download_files_done=download_files_done,
+                    download_files_total=download_files_total)
     temp.write_text(json.dumps(data), encoding="utf-8")
     temp.replace(target)
 

@@ -1,5 +1,29 @@
 # Changelog
 
+## v3.1.4 — Repo download progress and package sizes
+
+- Show per-app official-repository download and installed size without
+  descriptions; dependencies can add to both totals. AUR source/build sizes
+  remain unavailable before a build.
+- Plan repo downloads read-only through pacman, then show a separate bar for
+  observed package-archive bytes and file counts in pacman's cache (including
+  dependencies). Keep the installed-app progress bar separate. When a download
+  total cannot be measured, pulse rather than inventing a percentage.
+- Cover offline cache-byte progress, metadata, and popup states in tests.
+
+## v3.1.3 — Theme-aware packager popup
+
+- Use the active shell accent, surface, and foreground for new popups, buttons,
+  and progress bars; follow generated GTK palette changes while open.
+- Remove the popup's own border so compositor decorations are not doubled.
+
+## v3.1.2 — Flat package list and reliable Enter
+
+- Show repo/AUR package names directly on the popup surface, scrolling only
+  when the selection is long.
+- Capture Enter before a focused Cancel button can activate; preserve web-app
+  name-field focus behavior and add keyboard regression tests.
+
 ## v3.1.1 — Cleaner packager popup and measured install progress
 
 - Replace crowded package metadata with a scrollable names-only selection.

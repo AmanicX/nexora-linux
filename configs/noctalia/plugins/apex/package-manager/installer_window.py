@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import threading
 import time
 
 import gi
@@ -25,6 +26,27 @@ GTK_PALETTE = re.compile(
 
 def format_names(names):
     return "\n".join(names)
+
+
+def format_size(size):
+    for unit in ("B", "KiB", "MiB", "GiB"):
+        if size < 1024 or unit == "GiB":
+            return f"{size:.0f} {unit}" if unit == "B" else f"{size:.1f} {unit}"
+        size /= 1024
+
+
+def format_package_sizes(details):
+    rows = []
+    for item in details:
+        rows.append(item["name"])
+        sizes = []
+        if item.get("download"):
+            sizes.append("Download " + item["download"])
+        if item.get("installed_size"):
+            sizes.append("Disk " + item["installed_size"])
+        rows.append("  " + (" · ".join(sizes) if sizes else "Size unavailable"))
+    rows.append("Selected apps only; dependencies may use more space.")
+    return "\n".join(rows)
 
 
 def gtk_theme_colors(path):
@@ -90,6 +112,8 @@ class Installer:
         self.completed = False
         self.progress_determinate = False
         self.progress_total = len(self.names)
+        self.download_determinate = False
+        self.download_known = False
 
         self.window = Gtk.ApplicationWindow(application=application)
         application.hold()
@@ -142,7 +166,7 @@ class Installer:
 
         self.details = Gtk.Label(label=format_names(self.names), xalign=0, wrap=True)
         if selection["category"] in {"repo", "aur"} and selection["mode"] == "install":
-            if len(self.names) > 6:
+            if len(self.names) > (3 if selection["category"] == "repo" else 6):
                 details_scroll = Gtk.ScrolledWindow()
                 details_scroll.add_css_class("package-list")
                 details_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
@@ -152,6 +176,12 @@ class Installer:
                 box.append(details_scroll)
             else:
                 box.append(self.details)
+            if selection["category"] == "repo":
+                threading.Thread(target=self.load_repo_sizes, daemon=True).start()
+            else:
+                self.details.set_label(
+                    format_names(self.names) + "\nAUR download and disk sizes are unknown until build."
+                )
 
         self.name = None
         self.url = None
@@ -190,6 +220,17 @@ class Installer:
             xalign=0, wrap=True,
         )
         box.append(self.status)
+        self.download_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        box.append(self.download_row)
+        self.download_label = Gtk.Label(label="", xalign=0, wrap=True)
+        self.download_label.set_hexpand(True)
+        self.download_row.append(self.download_label)
+        self.download_percent = Gtk.Label(label="", xalign=1)
+        self.download_row.append(self.download_percent)
+        self.download_row.set_visible(False)
+        self.download_bar = Gtk.ProgressBar()
+        self.download_bar.set_visible(False)
+        box.append(self.download_bar)
         progress_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         box.append(progress_row)
         self.count_label = Gtk.Label(label="", xalign=0)
@@ -226,6 +267,21 @@ class Installer:
             self.name.grab_focus()
         else:
             self.confirm_button.grab_focus()
+
+    def load_repo_sizes(self):
+        try:
+            result = subprocess.run(
+                [sys.executable, BACKEND, "details", "repo", " ".join(self.names)],
+                capture_output=True, text=True, timeout=25, check=True,
+            )
+            details = json.loads(result.stdout)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            details = [{"name": name} for name in self.names]
+        GLib.idle_add(self.render_repo_sizes, details)
+
+    def render_repo_sizes(self, details):
+        self.details.set_label(format_package_sizes(details))
+        return False
 
     def apply_theme(self, accent, surface, foreground, on_primary):
         self.css_provider.load_from_data(
@@ -302,7 +358,17 @@ class Installer:
         self.progress.set_fraction(0)
         self.progress_determinate = False
         if self.selection["mode"] == "install" and self.selection["category"] in {"repo", "aur", "tui"}:
-            self.count_label.set_label(f"Installed 0 of {len(self.names)} apps")
+            self.download_determinate = False
+            self.download_known = False
+            self.download_label.set_label(
+                "AUR source download size unavailable" if self.selection["category"] == "aur"
+                else "Checking download size…"
+            )
+            self.download_percent.set_label("—")
+            self.download_row.set_visible(True)
+            self.download_bar.set_visible(True)
+            unit = "app" if len(self.names) == 1 else "apps"
+            self.count_label.set_label(f"Installed 0 of {len(self.names)} {unit}")
             self.percent_label.set_label("0%")
             self.progress_row.set_visible(True)
         self.progress.set_visible(True)
@@ -314,6 +380,8 @@ class Installer:
         except OSError as exc:
             self.running = False
             self.progress.set_visible(False)
+            self.download_bar.set_visible(False)
+            self.download_row.set_visible(False)
             self.progress_row.set_visible(False)
             self.confirm_button.set_sensitive(True)
             self.confirm_button.set_visible(True)
@@ -329,6 +397,8 @@ class Installer:
     def poll(self):
         if not self.running:
             return False
+        if self.download_bar.get_visible() and not self.download_determinate:
+            self.download_bar.pulse()
         if not self.progress_determinate:
             self.progress.pulse()
         if not self.status_path or not self.status_path.exists():
@@ -338,13 +408,15 @@ class Installer:
         except (OSError, ValueError):
             return True
         if result.get("status") == "running":
+            self.update_download(result)
             done = result.get("progress_done")
             total = result.get("progress_total")
             if (isinstance(done, int) and not isinstance(done, bool)
                     and isinstance(total, int) and not isinstance(total, bool)
                     and 0 < total <= len(self.names) and 0 <= done < total):
                 self.progress_total = total
-                self.count_label.set_label(f"Installed {done} of {total} apps")
+                unit = "app" if total == 1 else "apps"
+                self.count_label.set_label(f"Installed {done} of {total} {unit}")
                 self.percent_label.set_label(f"{done * 100 // total}%")
                 if done:
                     self.progress_determinate = True
@@ -360,6 +432,14 @@ class Installer:
             return True
         state = result.get("status")
         if state == "done":
+            if self.download_bar.get_visible():
+                if self.download_known:
+                    self.download_bar.set_fraction(1)
+                    self.download_percent.set_label("100%")
+                    self.download_label.set_label("Download complete")
+                else:
+                    self.download_bar.set_visible(False)
+                    self.download_row.set_visible(False)
             count = len(self.names)
             label = (f"{count} packages" if count > 1
                      else self.names[0] or "web app")
@@ -367,7 +447,10 @@ class Installer:
             self.status.set_label(f"{label} {'installed' if self.action == 'Install' else 'removed'} successfully.")
             self.progress.set_fraction(1)
             if self.progress_row.get_visible():
-                self.count_label.set_label(f"Installed {self.progress_total} of {self.progress_total} apps")
+                unit = "app" if self.progress_total == 1 else "apps"
+                self.count_label.set_label(
+                    f"Installed {self.progress_total} of {self.progress_total} {unit}"
+                )
                 self.percent_label.set_label("100%")
             self.progress.set_visible(True)
             self.cancel_button.set_label("Close")
@@ -384,11 +467,38 @@ class Installer:
             message = str(result.get("message", "Unknown error"))[-350:]
             self.status.set_label("Operation failed: " + message)
             self.progress.set_visible(False)
+            self.download_bar.set_visible(False)
+            self.download_row.set_visible(False)
             self.progress_row.set_visible(False)
             self.cancel_button.set_label("Close")
             self.cancel_button.set_sensitive(True)
             self.running = False
         return False
+
+    def update_download(self, result):
+        total, done = result.get("download_total"), result.get("download_bytes")
+        files, completed = result.get("download_files_total"), result.get("download_files_done")
+        if not all(isinstance(value, int) and not isinstance(value, bool)
+                   for value in (total, done, files, completed)):
+            return
+        if not (0 <= done <= total and 0 <= completed <= files):
+            return
+        self.download_known = True
+        if total == 0:
+            self.download_bar.set_visible(False)
+            self.download_label.set_label("No download needed (cached)")
+            self.download_percent.set_label("")
+            return
+        fraction = done / total
+        if completed < files:
+            fraction = min(fraction, 0.99)
+        self.download_determinate = True
+        self.download_bar.set_fraction(fraction)
+        self.download_label.set_label(
+            f"Downloaded {format_size(done)} / {format_size(total)}"
+            f" · {completed}/{files} files"
+        )
+        self.download_percent.set_label(f"{round(fraction * 100)}%")
 
     def close_after_success(self):
         self.window.close()
