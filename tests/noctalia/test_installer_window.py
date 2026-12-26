@@ -23,6 +23,7 @@ class InstallerWindowTests(unittest.TestCase):
         installer.progress_determinate = False
         installer.download_determinate = False
         installer.download_known = False
+        installer.download_has_transfer = False
         installer.progress_total = 1
         installer.data_dir = Path(directory)
         installer.changes_enabled = True
@@ -143,7 +144,7 @@ class InstallerWindowTests(unittest.TestCase):
             "name": "vlc", "download": "6.40 MiB",
             "installed_size": "38.0 MiB", "description": "Media player",
         }])
-        self.assertIn("Download 6.40 MiB · Disk 38.0 MiB", text)
+        self.assertIn("Archive 6.40 MiB · Disk 38.0 MiB", text)
         self.assertNotIn("Media player", text)
         self.assertIn("dependencies may use more space", text)
 
@@ -163,6 +164,7 @@ class InstallerWindowTests(unittest.TestCase):
             installer.download_bar.set_fraction.assert_called_with(0.25)
             installer.download_percent.set_label.assert_called_with("25%")
             self.assertIn("512 B / 2.0 KiB", installer.download_label.set_label.call_args.args[0])
+            self.assertIn("New package data", installer.download_label.set_label.call_args.args[0])
             installer.percent_label.set_label.assert_called_with("0%")
             installer.status_path.write_text(json.dumps({
                 "status": "running", "message": "Installing packages…",
@@ -172,6 +174,37 @@ class InstallerWindowTests(unittest.TestCase):
             self.assertTrue(installer.poll())
             installer.download_bar.set_fraction.assert_called_with(1)
             installer.download_percent.set_label.assert_called_with("100%")
+
+    def test_cached_download_stays_zero_and_never_claims_complete_transfer(self):
+        with tempfile.TemporaryDirectory() as directory:
+            installer = self.make_installer(directory)
+            installer.selection["category"] = "repo"
+            with patch.object(window_module.subprocess, "Popen"), \
+                 patch.object(window_module.GLib, "timeout_add"):
+                installer.confirm()
+                installer.cancel()
+                installer.status.set_label.assert_called_with(
+                    "Pacman is running; wait for it to finish before closing."
+                )
+                self.assertEqual(window_module.Installer.on_close(installer), True)
+            installer.cancel_button.set_sensitive.assert_called_with(False)
+            installer.status_path.write_text(json.dumps({
+                "status": "running", "message": "Finishing package hooks…",
+                "download_bytes": 0, "download_total": 0,
+                "download_files_done": 0, "download_files_total": 0,
+            }))
+            self.assertTrue(installer.poll())
+            installer.download_label.set_label.assert_called_with(
+                "No download needed (already cached)"
+            )
+            installer.download_bar.set_visible.assert_called_with(False)
+            installer.status.set_label.assert_called_with("Finishing package hooks…")
+            installer.status_path.write_text(json.dumps({"status": "done"}))
+            self.assertFalse(installer.poll())
+            self.assertNotIn(
+                "100%",
+                [call.args[0] for call in installer.download_percent.set_label.call_args_list],
+            )
 
     def test_aur_download_remains_indeterminate_until_build_finishes(self):
         with tempfile.TemporaryDirectory() as directory:

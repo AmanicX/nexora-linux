@@ -20,6 +20,21 @@ install_shell_config() {
     fi
 }
 
+configure_mouse_acceleration() {
+    local config="$1"
+    # The shipped mouse block has one exact setting; don't alter touchpads.
+    if ! grep -Fqx '        accel-profile "flat"' "${config}"; then
+        step_error "Shipped Niri mouse setting is missing; refusing to deploy an unexpected config."
+        return 1
+    fi
+    if ask_confirm "Disable physical mouse acceleration (flat pointer movement)?" "y"; then
+        step_info "Mouse acceleration disabled; touchpad settings unchanged"
+    else
+        sed -i 's/^        accel-profile "flat"$/        accel-profile "adaptive"/' "${config}"
+        step_info "Adaptive mouse acceleration enabled; touchpad settings unchanged"
+    fi
+}
+
 run_desktop_config() {
     step_header 7 14 "Desktop Configurations Deployment"
 
@@ -30,19 +45,20 @@ run_desktop_config() {
     # 1. Niri Configuration
     step_info "Deploying Niri compositor configuration..."
     mkdir -p "${HOME}/.config"
-    if command -v niri >/dev/null 2>&1; then
-        if ! (
-            staged="$(mktemp -d "${HOME}/.config/.nexora-niri.XXXXXXXX")" || exit 1
-            trap 'rm -rf -- "${staged}"' EXIT
-            cp -- "${cfg_src}/niri"/*.kdl "${staged}/" || exit 1
-            niri validate -c "${staged}/config.kdl"
-        ); then
-            step_error "Shipped Niri configuration failed validation. Live configuration was not changed."
-            return 1
+    if ! (
+        staged="$(mktemp -d "${HOME}/.config/.nexora-niri.XXXXXXXX")" || exit 1
+        trap 'rm -rf -- "${staged}"' EXIT
+        cp -- "${cfg_src}/niri"/*.kdl "${staged}/" || exit 1
+        configure_mouse_acceleration "${staged}/config.kdl" || exit 1
+        if command -v niri >/dev/null 2>&1; then
+            niri validate -c "${staged}/config.kdl" || exit 1
         fi
+        mkdir -p "${HOME}/.config/niri"
+        cp -- "${staged}"/*.kdl "${HOME}/.config/niri/"
+    ); then
+        step_error "Staged Niri configuration failed validation. Live configuration was not changed."
+        return 1
     fi
-    mkdir -p "${HOME}/.config/niri"
-    cp "${cfg_src}/niri"/*.kdl "${HOME}/.config/niri/"
     # Validate Niri configuration immediately
     if command -v niri >/dev/null 2>&1; then
         if niri validate -c "${HOME}/.config/niri/config.kdl" >/dev/null 2>&1; then

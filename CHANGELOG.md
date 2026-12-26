@@ -1,5 +1,17 @@
 # Changelog
 
+## v3.1.5 — Accurate download progress and mouse acceleration choice
+
+- Exclude complete archives and resumed bytes present before the install from
+  the new-download counter; show "already cached" when nothing needs fetching.
+- Show post-transaction hook activity instead of leaving the popup stuck on a
+  download phase after the package is installed.
+- Keep privileged pacman running under the backend's lock until it exits:
+  closing the popup cannot safely cancel an active root-owned transaction.
+- Ask during desktop setup whether to disable physical mouse acceleration.
+  Default (also with `--yes`) is Niri's flat profile; declining explicitly
+  selects adaptive. Touchpad settings are unchanged.
+
 ## v3.1.4 — Repo download progress and package sizes
 
 - Show per-app official-repository download and installed size without

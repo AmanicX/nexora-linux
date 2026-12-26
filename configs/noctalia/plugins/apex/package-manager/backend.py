@@ -49,6 +49,8 @@ WEBAPP_BROWSER = re.compile(r'Exec=[^ ]+/nexora-webapp-browser "([^"]+)"')
 OLD_WEBAPP_BROWSER = re.compile(r'Exec=[^ ]+/eva-webapp-browser "([^"]+)"')
 WEBKIT_WEBAPP = re.compile(r'Exec=[^ ]+/eva-webapp --id=[a-f0-9]{16} --url="([^"]+)"')
 ACTIVE_CHILD = None
+ACTIVE_STATUS_PATH = None
+ACTIVE_AUR = False
 MAX_BATCH = 20
 
 
@@ -109,6 +111,12 @@ def operation_phase(text, category):
     """Translate recent pacman/makepkg output to a truthful coarse activity label."""
     lines = text.lower().splitlines()
     for line in reversed(lines):
+        if "running post-transaction hooks" in line or (
+            line.startswith("(") and ".hook" in line
+        ):
+            return "Finishing package hooks…"
+        if "transaction completed" in line:
+            return "Finishing installation…"
         installed = re.search(r"\b(?:installing|upgrading) ([a-z0-9@._+:-]+)", line)
         if installed:
             return f"Installing {installed.group(1)}…"
@@ -154,33 +162,45 @@ class PackageProgress:
 
 
 class RepoDownloadPlan:
-    """Observe bytes of packages pacman itself plans to fetch (including dependencies)."""
+    """Observe new package data written to pacman's cache during this operation."""
 
     def __init__(self, packages, caches):
-        self.packages = packages  # (filename, expected bytes) for uncached files
+        self.packages = []  # (filename, expected bytes, initial partial bytes)
         self.caches = caches
-        self.total = sum(size for _, size in packages)
+        for filename, expected in packages:
+            complete, partial = self.file_bytes(filename, expected)
+            if not complete:  # A complete archive existed before this install.
+                self.packages.append((filename, expected, partial))
+        self.total = sum(size - initial for _, size, initial in self.packages)
+
+    def file_bytes(self, filename, expected):
+        partial_bytes = 0
+        for cache in self.caches:
+            target = cache / filename
+            try:
+                if target.is_file() and not target.is_symlink():
+                    size = target.stat().st_size
+                    if size >= expected:
+                        return True, expected
+                partial = cache / (filename + ".part")
+                if partial.is_file() and not partial.is_symlink():
+                    partial_bytes = max(partial_bytes, partial.stat().st_size)
+            except OSError:
+                continue
+        return False, min(partial_bytes, expected)
 
     def snapshot(self):
         downloaded = 0
         complete = 0
-        for filename, expected in self.packages:
-            partial_bytes = 0
-            for cache in self.caches:
-                target = cache / filename
-                try:
-                    if target.is_file() and not target.is_symlink():
-                        size = target.stat().st_size
-                        downloaded += min(size, expected)
-                        complete += size >= expected
-                        break
-                    partial = cache / (filename + ".part")
-                    if partial.is_file() and not partial.is_symlink():
-                        partial_bytes = max(partial_bytes, partial.stat().st_size)
-                except OSError:
-                    continue
+        for filename, expected, initial in self.packages:
+            finished, current = self.file_bytes(filename, expected)
+            if finished:
+                downloaded += expected - initial
+                complete += 1
             else:
-                downloaded += min(partial_bytes, expected)
+                # Existing resume data is not a new download. Never count it
+                # as transfer that happened while this popup was open.
+                downloaded += min(expected - initial, max(0, current - initial))
         return {
             "download_bytes": downloaded,
             "download_total": self.total,
@@ -191,9 +211,12 @@ class RepoDownloadPlan:
 
 def repo_download_plan(names):
     """Use pacman's read-only dependency plan; never download during preflight."""
-    listing = command("pacman", "-Sp", "--needed", "--print-format",
-                      "%n|%v|%s|%l", "--", *names)
-    caches_result = command("pacman-conf", "CacheDir")
+    try:
+        listing = command("pacman", "-Sp", "--needed", "--print-format",
+                          "%n|%v|%s|%l", "--", *names)
+        caches_result = command("pacman-conf", "CacheDir")
+    except (OSError, subprocess.TimeoutExpired):
+        return None
     if listing.returncode or caches_result.returncode:
         return None
     caches = [Path(line) for line in caches_result.stdout.splitlines() if Path(line).is_dir()]
@@ -209,7 +232,9 @@ def repo_download_plan(names):
             size = int(size_text)
         except ValueError:
             return None
-        if size <= 0:  # pacman reports cached packages as zero bytes needed.
+        if size < 0:
+            return None
+        if size == 0:  # pacman reports cached packages as zero bytes needed.
             continue
         parsed = urlsplit(url)
         filename = Path(unquote(parsed.path)).name
@@ -223,7 +248,7 @@ def repo_download_plan(names):
 
 def run_package_command(argv, status_path=None, category="repo", aur=False, selected=()):
     """Run headlessly; count completed selected installs, not unknown downloads."""
-    global ACTIVE_CHILD
+    global ACTIVE_CHILD, ACTIVE_STATUS_PATH, ACTIVE_AUR
     progress = PackageProgress(selected)
     phase = "Preparing AUR packages…" if aur else "Waiting for authorization…"
     plan = repo_download_plan(selected) if status_path and selected and category != "aur" else None
@@ -236,6 +261,8 @@ def run_package_command(argv, status_path=None, category="repo", aur=False, sele
             argv, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT,
             start_new_session=aur,
         )
+        ACTIVE_STATUS_PATH = status_path
+        ACTIVE_AUR = aur
         cursor = 0
         progress_done = 0
         try:
@@ -282,6 +309,8 @@ def run_package_command(argv, status_path=None, category="repo", aur=False, sele
             raise
         finally:
             ACTIVE_CHILD = None
+            ACTIVE_STATUS_PATH = None
+            ACTIVE_AUR = False
         if code:
             size = os.fstat(output.fileno()).st_size
             detail = os.pread(output.fileno(), min(size, 4096), max(0, size - 4096))
@@ -293,6 +322,13 @@ def run_package_command(argv, status_path=None, category="repo", aur=False, sele
 
 def on_cancel(_signal, _frame):
     if ACTIVE_CHILD is not None and ACTIVE_CHILD.poll() is None:
+        if not ACTIVE_AUR:
+            # Stopping pkexec alone can leave its privileged pacman child
+            # running with no backend to track it or hold our operation lock.
+            if ACTIVE_STATUS_PATH:
+                write_status(ACTIVE_STATUS_PATH, "running",
+                             "Pacman is running; wait for it to finish before closing.")
+            return
         try:
             if os.getpgid(ACTIVE_CHILD.pid) == ACTIVE_CHILD.pid:
                 # AUR helpers run in their own session; stop the entire build,
@@ -302,6 +338,14 @@ def on_cancel(_signal, _frame):
                 ACTIVE_CHILD.terminate()
         except ProcessLookupError:
             pass
+        except PermissionError:
+            # pkexec may change credentials/session, making getpgid forbidden.
+            # Keep the backend alive and its operation lock held while pacman
+            # finishes; never orphan the privileged child or claim cancellation.
+            if ACTIVE_STATUS_PATH:
+                write_status(ACTIVE_STATUS_PATH, "running",
+                             "Cannot cancel privileged pacman; waiting for it to finish…")
+            return
     raise Cancelled("Cancellation requested")
 
 

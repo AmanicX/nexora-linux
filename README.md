@@ -1,4 +1,4 @@
-<h1 align="center">✦ Nexora v3.1.4</h1>
+<h1 align="center">✦ Nexora v3.1.5</h1>
 
 <p align="center">
   <strong>A script-based desktop setup installer transforming Arch Linux into an elegant, high-performance Wayland environment.</strong>
@@ -22,11 +22,21 @@
 
 **Nexora is NOT an ISO.** It is a modular, script-based desktop setup installer.
 
+**v3.1.5 corrects download progress and adds a mouse choice:** Already-cached
+package archives no longer appear as new downloads. The installer asks whether
+to disable physical mouse acceleration; Yes is the default, including in
+non-interactive installs. No keeps adaptive acceleration. Touchpads are not
+changed.
+
 **v3.1.4 adds repo download progress and package sizes:** The popup shows
 selected package names and, for
 official-repo packages, their download and installed sizes (dependencies may
 add more). It separately shows observed downloaded bytes for repo package
 archives; AUR source download/build sizes remain unknown until build.
+Complete cached archives and previously downloaded resume bytes are excluded
+from the new-download counter. Once pacman starts, wait for it to finish before
+closing the popup; terminating only its authorization wrapper could leave a
+privileged install running without progress tracking.
 
 **v3.1.3 follows the active shell accent:** The packager popup uses the shell
 surface and accent for its buttons and progress bar, without its own border.

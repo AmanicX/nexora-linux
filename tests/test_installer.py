@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 import pty
 import select
+import shutil
 import signal
 import subprocess
 import tempfile
@@ -11,6 +12,37 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class InstallerTests(unittest.TestCase):
+    def test_mouse_acceleration_choice_changes_only_mouse(self):
+        for choice, profile in (("default", "flat"), ("no", "adaptive")):
+            with self.subTest(choice=choice), tempfile.TemporaryDirectory() as directory:
+                staged = Path(directory)
+                for source in (ROOT / "configs/niri").glob("*.kdl"):
+                    (staged / source.name).write_bytes(source.read_bytes())
+                script = (
+                    "source modules/lib.sh; source modules/06-desktop-config.sh; "
+                    "step_info() { :; }; step_error() { printf '%s\\n' \"$*\" >&2; }; "
+                )
+                if choice == "no":
+                    script += "ask_confirm() { return 1; }; "
+                else:
+                    script += "OPT_NON_INTERACTIVE=1; "
+                script += 'configure_mouse_acceleration "$1"'
+                result = subprocess.run(
+                    ["bash", "-c", script, "bash", str(staged / "config.kdl")],
+                    cwd=ROOT, capture_output=True, text=True,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                config = (staged / "config.kdl").read_text()
+                self.assertIn(f'mouse {{\n        accel-profile "{profile}"\n', config)
+                self.assertNotIn('touchpad {\n        accel-profile', config)
+                self.assertIn("touchpad {\n        tap\n        natural-scroll\n", config)
+                if shutil.which("niri"):
+                    validated = subprocess.run(
+                        ["niri", "validate", "-c", str(staged / "config.kdl")],
+                        capture_output=True, text=True,
+                    )
+                    self.assertEqual(validated.returncode, 0, validated.stderr)
+
     def test_piped_bootstrap_reaches_setup_not_terminal_commands(self):
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)

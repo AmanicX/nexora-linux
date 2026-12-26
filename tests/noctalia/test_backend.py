@@ -2,6 +2,7 @@
 
 import importlib.util
 from io import BytesIO
+import json
 import pathlib
 import signal
 import subprocess
@@ -380,6 +381,36 @@ class SearchTests(unittest.TestCase):
             self.assertEqual(plan.snapshot()["download_files_done"], 2)
             self.assertEqual(plan.snapshot()["download_bytes"], 3072)
 
+    def test_repo_plan_does_not_count_archive_cached_before_launch(self):
+        with tempfile.TemporaryDirectory() as directory:
+            cache = pathlib.Path(directory)
+            (cache / "chromium-1-x86_64.pkg.tar.zst").write_bytes(b"x" * 2048)
+            plan = backend.RepoDownloadPlan([
+                ("chromium-1-x86_64.pkg.tar.zst", 2048),
+                ("dependency-1-x86_64.pkg.tar.zst", 1024),
+            ], [cache])
+            self.assertEqual(plan.snapshot(), {
+                "download_bytes": 0, "download_total": 1024,
+                "download_files_done": 0, "download_files_total": 1,
+            })
+            (cache / "dependency-1-x86_64.pkg.tar.zst.part").write_bytes(b"x" * 400)
+            self.assertEqual(plan.snapshot()["download_bytes"], 400)
+
+    def test_repo_plan_does_not_call_resumed_bytes_new_download(self):
+        with tempfile.TemporaryDirectory() as directory:
+            cache = pathlib.Path(directory)
+            partial = cache / "browser-1-x86_64.pkg.tar.zst.part"
+            partial.write_bytes(b"x" * 400)
+            plan = backend.RepoDownloadPlan([
+                ("browser-1-x86_64.pkg.tar.zst", 1000),
+            ], [cache])
+            self.assertEqual(plan.snapshot()["download_total"], 600)
+            self.assertEqual(plan.snapshot()["download_bytes"], 0)
+            partial.write_bytes(b"x" * 700)
+            self.assertEqual(plan.snapshot()["download_bytes"], 300)
+            (cache / "browser-1-x86_64.pkg.tar.zst").write_bytes(b"x" * 1000)
+            self.assertEqual(plan.snapshot()["download_bytes"], 600)
+
     def test_repo_download_plan_falls_back_when_metadata_is_unavailable(self):
         with patch.object(backend, "command", return_value=subprocess.CompletedProcess(
             [], 1, "", "repository unavailable"
@@ -398,6 +429,11 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(
             backend.operation_phase("(1/2) installing vlc", "repo"),
             "Installing vlc…",
+        )
+        self.assertEqual(
+            backend.operation_phase(":: Running post-transaction hooks...\n"
+                                    "(1/3) Arming ConditionNeedsUpdate...", "repo"),
+            "Finishing package hooks…",
         )
 
     def test_count_only_completed_selected_package_steps(self):
@@ -435,12 +471,31 @@ class SearchTests(unittest.TestCase):
         with patch.object(backend.os, "getpgid", return_value=4242), \
              patch.object(backend.os, "killpg") as killpg:
             backend.ACTIVE_CHILD = child
+            backend.ACTIVE_AUR = True
             try:
                 with self.assertRaises(backend.Cancelled):
                     backend.on_cancel(signal.SIGTERM, None)
                 killpg.assert_called_once_with(4242, signal.SIGTERM)
             finally:
                 backend.ACTIVE_CHILD = None
+                backend.ACTIVE_AUR = False
+
+    def test_cancel_does_not_orphan_privileged_pacman(self):
+        child = unittest.mock.Mock(pid=4242)
+        child.poll.return_value = None
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "operation.json"
+            backend.ACTIVE_CHILD = child
+            backend.ACTIVE_STATUS_PATH = path
+            backend.ACTIVE_AUR = False
+            try:
+                backend.on_cancel(signal.SIGTERM, None)
+                self.assertEqual(json.loads(path.read_text())["status"], "running")
+                self.assertIn("wait for it to finish", path.read_text())
+                child.terminate.assert_not_called()
+            finally:
+                backend.ACTIVE_CHILD = None
+                backend.ACTIVE_STATUS_PATH = None
 
     @patch.object(backend.shutil, "which", return_value=None)
     def test_missing_aur_helper_gives_clear_error(self, _which):

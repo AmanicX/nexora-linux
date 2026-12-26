@@ -41,7 +41,7 @@ def format_package_sizes(details):
         rows.append(item["name"])
         sizes = []
         if item.get("download"):
-            sizes.append("Download " + item["download"])
+            sizes.append("Archive " + item["download"])
         if item.get("installed_size"):
             sizes.append("Disk " + item["installed_size"])
         rows.append("  " + (" · ".join(sizes) if sizes else "Size unavailable"))
@@ -114,6 +114,7 @@ class Installer:
         self.progress_total = len(self.names)
         self.download_determinate = False
         self.download_known = False
+        self.download_has_transfer = False
 
         self.window = Gtk.ApplicationWindow(application=application)
         application.hold()
@@ -360,6 +361,7 @@ class Installer:
         if self.selection["mode"] == "install" and self.selection["category"] in {"repo", "aur", "tui"}:
             self.download_determinate = False
             self.download_known = False
+            self.download_has_transfer = False
             self.download_label.set_label(
                 "AUR source download size unavailable" if self.selection["category"] == "aur"
                 else "Checking download size…"
@@ -374,6 +376,10 @@ class Installer:
         self.progress.set_visible(True)
         self.confirm_button.set_sensitive(False)
         self.confirm_button.set_visible(False)
+        if self.selection["category"] in {"repo", "packages", "tui"}:
+            # Killing pkexec may leave its root-owned pacman child running.
+            self.cancel_button.set_label("Wait")
+            self.cancel_button.set_sensitive(False)
         self.title.set_label("Preparing installation…" if self.action == "Install" else "Preparing removal…")
         try:
             self.start_backend(args)
@@ -385,6 +391,8 @@ class Installer:
             self.progress_row.set_visible(False)
             self.confirm_button.set_sensitive(True)
             self.confirm_button.set_visible(True)
+            self.cancel_button.set_label("Cancel")
+            self.cancel_button.set_sensitive(True)
             self.status.set_label(f"Could not start installation: {exc}")
             return
         GLib.timeout_add(400, self.poll)
@@ -432,14 +440,13 @@ class Installer:
             return True
         state = result.get("status")
         if state == "done":
-            if self.download_bar.get_visible():
-                if self.download_known:
-                    self.download_bar.set_fraction(1)
-                    self.download_percent.set_label("100%")
-                    self.download_label.set_label("Download complete")
-                else:
-                    self.download_bar.set_visible(False)
-                    self.download_row.set_visible(False)
+            if self.download_has_transfer and self.download_bar.get_visible():
+                self.download_bar.set_fraction(1)
+                self.download_percent.set_label("100%")
+                self.download_label.set_label("Download complete")
+            else:
+                self.download_bar.set_visible(False)
+                self.download_row.set_visible(False)
             count = len(self.names)
             label = (f"{count} packages" if count > 1
                      else self.names[0] or "web app")
@@ -485,17 +492,20 @@ class Installer:
             return
         self.download_known = True
         if total == 0:
+            self.download_determinate = True
+            self.download_has_transfer = False
             self.download_bar.set_visible(False)
-            self.download_label.set_label("No download needed (cached)")
+            self.download_label.set_label("No download needed (already cached)")
             self.download_percent.set_label("")
             return
         fraction = done / total
+        self.download_has_transfer = True
         if completed < files:
             fraction = min(fraction, 0.99)
         self.download_determinate = True
         self.download_bar.set_fraction(fraction)
         self.download_label.set_label(
-            f"Downloaded {format_size(done)} / {format_size(total)}"
+            f"New package data {format_size(done)} / {format_size(total)}"
             f" · {completed}/{files} files"
         )
         self.download_percent.set_label(f"{round(fraction * 100)}%")
@@ -507,6 +517,9 @@ class Installer:
     def cancel(self, *_args):
         if not self.running:
             self.window.close()
+            return
+        if self.selection["category"] in {"repo", "packages", "tui"}:
+            self.status.set_label("Pacman is running; wait for it to finish before closing.")
             return
         if self.cancelling:
             return

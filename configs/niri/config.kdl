@@ -20,6 +20,7 @@ input {
     }
 
     mouse {
+        accel-profile "flat"
     }
 
     trackpoint {
