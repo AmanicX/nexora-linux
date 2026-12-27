@@ -1,4 +1,4 @@
-<h1 align="center">✦ Nexora v3.2.0</h1>
+<h1 align="center">✦ Nexora v3.2.1</h1>
 
 <p align="center">
   <strong>A script-based desktop setup installer transforming Arch Linux into an elegant, high-performance Wayland environment.</strong>
@@ -21,6 +21,13 @@
 ## ✦ Overview
 
 **Nexora is NOT an ISO.** It is a modular, script-based desktop setup installer.
+
+**v3.2.1 remembers each app's shortcut and runner preferences:** If you run an
+`.exe` without saving a launcher, reopening it offers a shortcut again after
+starting the app. Check **Never ask about a shortcut for this app again** to
+stop those offers. When Wine and Proton are both installed, choose either for
+this run; check **Always use this runner for this app** to make later
+double-clicks use it without asking. These preferences are independent.
 
 **v3.2.0 opens Windows `.exe` files by double-click:** The desktop installer
 registers Nexora as the default `.exe` handler when no other app is already

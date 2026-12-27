@@ -43,11 +43,23 @@ class WinexeTests(unittest.TestCase):
             self.assertIsNone(backend.direct_choice(exe))
             with patch.object(backend, "detect_proton", return_value="/usr/bin/umu-run"), \
                  patch.object(backend, "proton_runtime_status", return_value={"ready": True}), \
+                 patch.object(backend, "detect_wine", return_value="/usr/bin/wine"), \
                  patch.object(backend, "start_exe") as start:
                 self.assertFalse(backend.open_known_exe(exe))
                 backend.remember_direct_choice(exe, "proton")
+                self.assertFalse(backend.open_known_exe(exe))  # Both runners; no default.
+                backend.remember_direct_choice(exe, "proton", ask_shortcut=False)
+                self.assertFalse(backend.open_known_exe(exe))  # Both runners; ask which one.
+                backend.remember_direct_choice(
+                    exe, "proton", default_runner=True,
+                )
+                self.assertEqual(backend.open_known_exe(exe), "offer")
+                backend.remember_direct_choice(
+                    exe, "proton", ask_shortcut=False, default_runner=True,
+                )
                 self.assertTrue(backend.open_known_exe(exe))
-                start.assert_called_once_with(
+                self.assertEqual(start.call_count, 2)
+                start.assert_called_with(
                     "/usr/bin/umu-run", backend.prefix_for_exe(exe), exe,
                     runner_kind="proton",
                 )
@@ -55,6 +67,62 @@ class WinexeTests(unittest.TestCase):
             exe.write_bytes(b"MZ" + b"\x00" * 129)
             self.assertIsNone(backend.direct_choice(exe))
             self.assertFalse(backend.open_known_exe(exe))
+
+    def test_shortcut_suppression_does_not_set_a_default_runner(self):
+        with tempfile.TemporaryDirectory() as directory, \
+             patch.dict(os.environ, {"XDG_DATA_HOME": directory}):
+            exe = Path(directory) / "Tool.exe"
+            exe.write_bytes(b"MZ")
+            backend.remember_direct_choice(exe, "wine", ask_shortcut=False)
+            with patch.object(backend, "detect_wine", return_value="/usr/bin/wine"), \
+                 patch.object(backend, "detect_proton", return_value=None), \
+                 patch.object(backend, "start_exe") as start:
+                self.assertTrue(backend.open_known_exe(exe))
+                start.assert_called_once()
+                backend.remember_direct_choice(exe, "wine")
+                self.assertEqual(backend.open_known_exe(exe), "offer")
+            with patch.object(backend, "detect_wine", return_value="/usr/bin/wine"), \
+                 patch.object(backend, "detect_proton", return_value="/usr/bin/umu-run"):
+                self.assertFalse(backend.open_known_exe(exe))
+            self.assertEqual(backend.direct_choice(exe)["default_runner"], False)
+
+    def test_v320_direct_state_reoffers_shortcut_and_runner_choice(self):
+        with tempfile.TemporaryDirectory() as directory, \
+             patch.dict(os.environ, {"XDG_DATA_HOME": directory}):
+            exe = Path(directory) / "Tool.exe"
+            exe.write_bytes(b"MZ")
+            backend.remember_direct_choice(exe, "wine", ask_shortcut=False)
+            path = backend.direct_state_path(exe)
+            data = json.loads(path.read_text())
+            data.pop("ask_shortcut")
+            data.pop("default_runner")
+            path.write_text(json.dumps(data))
+            self.assertEqual(backend.direct_choice(exe)["ask_shortcut"], True)
+            self.assertEqual(backend.direct_choice(exe)["default_runner"], False)
+            with patch.object(backend, "detect_wine", return_value="/usr/bin/wine"), \
+                 patch.object(backend, "detect_proton", return_value="/usr/bin/umu-run"):
+                self.assertFalse(backend.open_known_exe(exe))
+
+    def test_never_ask_checkbox_only_suppresses_shortcut_offer(self):
+        popup = window.Window.__new__(window.Window)
+        popup.direct = True
+        popup.direct_offer = True
+        popup.both_runners = True
+        popup.runner_mode = "wine"
+        popup.exe = "/tmp/Tool.exe"
+        popup.remember_runner = Mock()
+        popup.remember_runner.get_active.return_value = False
+        popup.status = Mock()
+        with patch.object(window.backend, "remember_direct_choice") as remember:
+            popup.shortcut_prompt_changed(Mock(get_active=Mock(return_value=True)))
+            remember.assert_called_once_with(
+                "/tmp/Tool.exe", "wine", ask_shortcut=False, default_runner=False,
+            )
+            remember.reset_mock()
+            popup.shortcut_prompt_changed(Mock(get_active=Mock(return_value=False)))
+            remember.assert_called_once_with(
+                "/tmp/Tool.exe", "wine", ask_shortcut=True, default_runner=False,
+            )
 
     def test_installer_scan_finds_only_new_app_inside_prefix(self):
         with tempfile.TemporaryDirectory() as directory:

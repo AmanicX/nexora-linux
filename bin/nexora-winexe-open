@@ -15,12 +15,15 @@ def main():
     import backend
 
     exe = backend.check_exe(sys.argv[1])
-    if backend.open_known_exe(exe):
+    opened = backend.open_known_exe(exe)
+    if opened is True:
         return
     window = plugin / "window.py"
     if not window.is_file():
         raise SystemExit("Windows app setup is missing. Reinstall the Nexora desktop files.")
-    os.execv(sys.executable, [sys.executable, str(window), "--open", str(exe)])
+    os.execv(sys.executable, [
+        sys.executable, str(window), "--offer" if opened == "offer" else "--open", str(exe),
+    ])
 
 
 if __name__ == "__main__":

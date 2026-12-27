@@ -16,17 +16,20 @@ import portal_chooser
 class Window:
     direct = False
     direct_offer = False
+    already_running = False
 
-    def __init__(self, app, accent, removal=None, initial_exe=None):
+    def __init__(self, app, accent, removal=None, initial_exe=None, already_running=False):
         self.app = app
         self.exe = None
         self.direct = initial_exe is not None
         self.direct_offer = False
+        self.already_running = already_running
         self.installer_before = {}
         self.shortcut_target = None
         self.candidates = []
         self.wine = backend.detect_wine()
         self.proton = backend.detect_proton()
+        self.both_runners = bool(self.direct and self.wine and self.proton)
         self.runner_mode = "proton" if self.direct else "auto"  # "auto" | "wine" | "proton"
         self.recommended_kind = "wine"
         self.recommended_reason = ""
@@ -111,6 +114,9 @@ class Window:
         self.runner_hint.set_hexpand(True)
         runner_row.append(self.runner_hint)
         box.append(runner_row)
+        self.remember_runner = Gtk.CheckButton(label="Always use this runner for this app")
+        self.remember_runner.set_visible(self.both_runners)
+        box.append(self.remember_runner)
 
         self.status = Gtk.Label(label="", xalign=0, wrap=True)
         box.append(self.status)
@@ -120,6 +126,7 @@ class Window:
 
         self.test = Gtk.Button(label="Test-run")
         self.test.connect("clicked", self.start_test)
+        self.test.set_visible(not already_running)
         box.append(self.test)
         self.success = Gtk.CheckButton(label="I tested the app and it worked fully")
         self.success.connect("toggled", self.confirm_success)
@@ -170,6 +177,10 @@ class Window:
         self.save.add_css_class("suggested-action")
         self.save.connect("clicked", self.create)
         box.append(self.save)
+        self.never_offer = Gtk.CheckButton(label="Never ask about a shortcut for this app again")
+        self.never_offer.connect("toggled", self.shortcut_prompt_changed)
+        self.never_offer.set_visible(False)
+        box.append(self.never_offer)
         self.skip = Gtk.Button(label="No shortcut · just run")
         self.skip.connect("clicked", self.skip_shortcut)
         self.skip.set_visible(False)
@@ -177,6 +188,13 @@ class Window:
         self.update()
         if initial_exe is not None:
             self.set_executable(initial_exe)
+            if already_running:
+                self.tested = True
+                self.direct_offer = True
+                self.update()
+                self.status.set_label("App opened. Create a launcher, or skip to be asked next time.")
+                if self.installer.get_active():
+                    self.refresh_installed_apps()
         self.window.present()
 
     def active_runner_kind(self):
@@ -185,6 +203,12 @@ class Window:
 
     def active_runner_path(self):
         return getattr(self, "proton", None) if self.active_runner_kind() == "proton" else getattr(self, "wine", None)
+
+    def default_runner_selected(self):
+        if self.both_runners:
+            return self.remember_runner.get_active()
+        previous = backend.direct_choice(self.exe)
+        return bool(previous and previous["default_runner"])
 
     def on_runner_toggled(self, button, mode):
         if not button.get_active() or self.runner_mode == mode:
@@ -212,7 +236,9 @@ class Window:
         self.choose.set_sensitive(not self.busy)
         self.setup.set_sensitive(not self.busy)
         for btn in self.runner_buttons.values():
-            btn.set_sensitive(not self.busy)
+            btn.set_sensitive(not self.busy and not self.already_running)
+        if self.direct:
+            self.remember_runner.set_sensitive(not self.busy and not self.already_running)
         self.test.set_sensitive(bool(
             self.exe and runner and not self.busy and (not self.direct or not runtime or runtime["ready"])
         ))
@@ -224,6 +250,8 @@ class Window:
         self.search_icon_button.set_sensitive(editable and not self.generic_icon.get_active())
         self.generic_icon.set_sensitive(editable)
         self.skip.set_visible(self.direct and self.direct_offer)
+        if self.direct:
+            self.never_offer.set_visible(self.direct_offer)
         self.target_box.set_visible(self.direct and self.direct_offer)
         self.save.set_label("Update app launcher" if getattr(self, "existing_entry", None) else "Create app launcher")
         self.save.set_sensitive(editable and bool(self.name.get_text().strip())
@@ -276,6 +304,9 @@ class Window:
         if self.direct and self.exe and not self.tested and not self.busy and runner and (
                 kind != "proton" or not runtime or runtime["ready"]):
             self.status.set_label(
+                f"Ready to open with {label_kind}. Choose Wine or Proton for this run; "
+                "tick Always use this runner to skip this choice next time."
+                if self.both_runners else
                 f"Ready to open with {label_kind}. Run it, then choose whether to add a shortcut."
             )
 
@@ -304,6 +335,7 @@ class Window:
             selected = (remembered or self.existing_entry or {}).get("runner_kind")
             if selected in self.runner_buttons:
                 self.runner_buttons[selected].set_active(True)
+            self.remember_runner.set_active(bool(remembered and remembered["default_runner"]))
             self.installer.set_active(backend.is_installer(exe))
         self.tested = False
         self.confirmed = False
@@ -682,12 +714,21 @@ class Window:
                 process, before = result
                 self.tested = True
                 if self.direct:
+                    previous = backend.direct_choice(exe)
+                    ask_shortcut = previous["ask_shortcut"] if previous else True
+                    default_runner = self.default_runner_selected()
                     try:
-                        backend.remember_direct_choice(exe, kind)
+                        backend.remember_direct_choice(
+                            exe, kind, ask_shortcut=ask_shortcut,
+                            default_runner=default_runner,
+                        )
                     except (OSError, ValueError) as exc:
                         self.status.set_label(f"App started, but the next-open preference was not saved: {exc}")
-                    self.direct_offer = True
+                    self.direct_offer = ask_shortcut and not self.existing_entry
                     self.installer_before = before
+                    if not self.direct_offer:
+                        self.window.close()
+                        return
                     if self.installer.get_active():
                         self.status.set_label(
                             "Installer started. When it finishes, choose the installed app for a shortcut."
@@ -775,6 +816,18 @@ class Window:
     def skip_shortcut(self, *_):
         self.window.close()
 
+    def shortcut_prompt_changed(self, button):
+        if not self.direct_offer or not self.exe:
+            return
+        try:
+            backend.remember_direct_choice(
+                self.exe, self.active_runner_kind(),
+                ask_shortcut=not button.get_active(),
+                default_runner=self.default_runner_selected(),
+            )
+        except (OSError, ValueError) as exc:
+            self.status.set_label(f"Could not save the shortcut preference: {exc}")
+
     def confirm_success(self, button):
         self.confirmed = self.tested and button.get_active()
         if self.confirmed:
@@ -803,6 +856,14 @@ class Window:
             if error:
                 self.status.set_label(f"Could not create launcher: {error}")
             else:
+                if self.direct:
+                    try:
+                        backend.remember_direct_choice(
+                            self.exe, kind, ask_shortcut=False,
+                            default_runner=self.default_runner_selected(),
+                        )
+                    except (OSError, ValueError):
+                        pass  # The launcher is saved; the next open can ask again.
                 self.window.close()
 
         existing = getattr(self, "existing_entry", None)
@@ -848,7 +909,8 @@ class Window:
 
 
 def main():
-    direct = sys.argv[2] if len(sys.argv) == 3 and sys.argv[1] == "--open" else None
+    already_running = len(sys.argv) == 3 and sys.argv[1] == "--offer"
+    direct = sys.argv[2] if len(sys.argv) == 3 and sys.argv[1] in ("--open", "--offer") else None
     accent = "" if direct else sys.argv[1] if len(sys.argv) > 1 else ""
     removal = (
         (sys.argv[3], sys.argv[4])
@@ -856,7 +918,9 @@ def main():
         else None
     )
     app = Gtk.Application(application_id="dev.apex.NoctaliaWinexe", flags=Gio.ApplicationFlags.NON_UNIQUE)
-    app.connect("activate", lambda application: Window(application, accent, removal, direct))
+    app.connect("activate", lambda application: Window(
+        application, accent, removal, direct, already_running,
+    ))
     app.run([])
 
 

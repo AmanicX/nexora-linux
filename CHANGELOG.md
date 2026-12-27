@@ -1,5 +1,16 @@
 # Changelog
 
+## v3.2.1 — Per-app shortcut reminders and runner choice
+
+- Offer a launcher again after reopening an executable that was run without
+  saving a shortcut; keep the app launching directly when no runner choice is
+  needed. A per-app checkbox can permanently silence the shortcut reminder.
+- When both Wine and Proton are available, let the user pick for each launch
+  until they explicitly set a default runner for that executable. Keep that
+  default independent of the shortcut reminder.
+- Re-offer shortcuts for apps first run under v3.2.0 without disturbing their
+  existing prefix or launcher.
+
 ## v3.2.0 — Open Windows executables from the file manager
 
 - Register a desktop `.exe` handler for DOS/PE MIME types without replacing

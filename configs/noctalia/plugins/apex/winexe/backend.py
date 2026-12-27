@@ -1076,15 +1076,22 @@ def direct_choice(exe):
                 or choice["fingerprint"] != [info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns]
                 or choice["runner_kind"] not in ("wine", "proton")):
             return None
+        # Choices written by v3.2.0 did not have prompt preferences.
+        choice.setdefault("ask_shortcut", True)
+        choice.setdefault("default_runner", False)
+        if not isinstance(choice["ask_shortcut"], bool) or not isinstance(choice["default_runner"], bool):
+            return None
         return choice
     except (OSError, KeyError, ValueError, TypeError):
         return None
 
 
-def remember_direct_choice(exe, kind):
+def remember_direct_choice(exe, kind, *, ask_shortcut=True, default_runner=False):
     target = check_exe(exe)
     if kind not in ("wine", "proton"):
         raise ValueError("Choose Wine or Proton")
+    if not isinstance(ask_shortcut, bool) or not isinstance(default_runner, bool):
+        raise ValueError("Invalid opening preferences")
     info = target.stat()
     path = direct_state_path(target)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -1092,6 +1099,7 @@ def remember_direct_choice(exe, kind):
         raise ValueError("Refusing to replace a linked choice file")
     payload = {
         "exe": str(target), "runner_kind": kind,
+        "ask_shortcut": ask_shortcut, "default_runner": default_runner,
         "fingerprint": [info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns],
     }
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
@@ -1106,16 +1114,18 @@ def remember_direct_choice(exe, kind):
 
 
 def open_known_exe(exe):
-    """Return False when first-run approval or missing runner setup is required."""
+    """Launch directly when a runner choice is not due; return 'offer' for a shortcut prompt."""
     choice = direct_choice(exe)
     if not choice:
+        return False
+    if not choice["default_runner"] and detect_wine() and detect_proton():
         return False
     kind = choice["runner_kind"]
     runner = detect_proton() if kind == "proton" else detect_wine()
     if not runner or (kind == "proton" and not proton_runtime_status()["ready"]):
         return False
     start_exe(runner, prefix_for_exe(exe), exe, runner_kind=kind)
-    return True
+    return "offer" if choice["ask_shortcut"] and not find_existing_for_exe(exe) else True
 
 
 def search_icons(query):

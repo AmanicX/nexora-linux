@@ -1,6 +1,6 @@
 id = "apex/winexe"
 name = "Windows executable"
-version = "0.2.0"
+version = "0.2.1"
 plugin_api = 42
 author = "apex"
 description = "Double-click Windows executables with Wine or Proton and optional launchers."
