@@ -21,7 +21,7 @@ function onQuery(text)
       { id = "mode:add", title = "Add Windows app",
         subtitle = "Test an .exe before creating a shortcut", glyph = "brand-windows", query = "add " },
       { id = "mode:remove", title = "Remove Windows app",
-        subtitle = "Remove a shortcut created by /winexe", glyph = "trash", query = "remove " },
+        subtitle = "Remove a Windows app launcher", glyph = "trash", query = "remove " },
     })
     return
   end
@@ -48,7 +48,7 @@ function onQuery(text)
         subtitle = "Remove launcher (keeps .exe and shared save data)", glyph = "trash" })
     end
     if #display == 0 then
-      display[1] = { id = "empty", title = "No /winexe apps found", glyph = "search" }
+      display[1] = { id = "empty", title = "No Windows app launchers found", glyph = "search" }
     end
     launcher.setResults(text, display)
   end)

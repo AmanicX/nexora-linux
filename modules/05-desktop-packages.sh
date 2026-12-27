@@ -284,6 +284,7 @@ run_desktop_packages() {
         python-pillow
         python-gobject
         gtk4
+        librsvg
 
         # Audio, Media & Utilities
         pipewire

@@ -18,6 +18,7 @@ import tempfile
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 
@@ -846,7 +847,17 @@ def prefix_for_exe(exe):
     existing = find_existing_for_exe(exe)
     if existing:
         return existing["prefix"]
-    resolved = str(check_exe(exe))
+    resolved_path = check_exe(exe)
+    # Installed programs opened directly must keep the prefix used by setup.
+    roots = app_home() / "prefixes"
+    try:
+        relative = resolved_path.relative_to(roots.resolve())
+        if len(relative.parts) >= 4 and re.fullmatch(r"[a-f0-9]{24}", relative.parts[0]):
+            if relative.parts[1] == "drive_c" or relative.parts[1:3] == ("proton-prefix", "drive_c"):
+                return roots / relative.parts[0]
+    except ValueError:
+        pass
+    resolved = str(resolved_path)
     digest = hashlib.sha256(resolved.encode("utf-8")).hexdigest()[:24]
     return app_home() / "prefixes" / digest
 
@@ -977,6 +988,177 @@ def start_exe(runner, prefix, exe, runner_kind="wine", proton_path=None):
 def suggested_name(exe):
     return re.sub(r"[_-]+", " ", Path(exe).stem).strip() or "Windows app"
 
+INSTALLER_NAME = re.compile(r"(?:setup|install(?:er)?|unins|update|patch)", re.I)
+IGNORED_APP_NAME = re.compile(r"(?:unins|setup|install(?:er)?|update|crash|helper|service)", re.I)
+ICON_ID = re.compile(r"(?:simple-icons|lucide):[a-z0-9-]{1,80}\Z")
+
+
+class IconifyNoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, fp, code, message, headers, new_url):
+        raise ValueError("Icon service redirected unexpectedly")
+
+
+def iconify_request(url, limit):
+    opener = urllib.request.build_opener(IconifyNoRedirect)
+    with opener.open(urllib.request.Request(url, headers={
+        "User-Agent": "Nexora-Windows-Icons/1.0",
+    }), timeout=8) as response:
+        data = response.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError("Icon service returned too much data")
+    return data
+
+
+def is_installer(exe):
+    return bool(INSTALLER_NAME.search(Path(exe).stem))
+
+
+def installed_executables(prefix):
+    """Snapshot plausible apps in this prefix; never follow links or scan Z:."""
+    drive = Path(prefix) / "proton-prefix/drive_c"
+    if not drive.is_dir():
+        drive = Path(prefix) / "drive_c"
+    roots = [drive / folder for folder in ("Program Files", "Program Files (x86)", "Games")]
+    users = drive / "users"
+    if users.is_dir() and not users.is_symlink():
+        for user in list(users.iterdir())[:32]:
+            if user.is_dir() and not user.is_symlink():
+                roots.append(user / "AppData/Local/Programs")
+    found = {}
+    inspected = 0
+    for root in roots:
+        if not root.is_dir() or root.is_symlink():
+            continue
+        for directory, dirs, files in os.walk(root, followlinks=False):
+            relative_depth = len(Path(directory).relative_to(root).parts)
+            dirs[:] = [name for name in dirs if not (Path(directory) / name).is_symlink()][:80] if relative_depth < 8 else []
+            for name in files:
+                inspected += 1
+                if inspected > 10000:
+                    return found
+                if not name.lower().endswith(".exe") or IGNORED_APP_NAME.search(name):
+                    continue
+                candidate = Path(directory) / name
+                try:
+                    if candidate.is_symlink() or not candidate.is_file():
+                        continue
+                    info = candidate.stat()
+                    found[str(candidate)] = (info.st_ino, info.st_size, info.st_mtime_ns)
+                except OSError:
+                    continue
+    return found
+
+
+def installed_candidates(prefix, before):
+    after = installed_executables(prefix)
+    return sorted(
+        (Path(name) for name, fingerprint in after.items()
+         if before.get(name) != fingerprint),
+        key=lambda path: (len(path.parts), path.name.casefold()),
+    )[:40]
+
+
+def direct_state_path(exe):
+    target = check_exe(exe)
+    digest = hashlib.sha256(os.fsencode(str(target))).hexdigest()
+    return app_home() / "direct" / f"{digest}.json"
+
+
+def direct_choice(exe):
+    target = check_exe(exe)
+    path = direct_state_path(target)
+    if not path.is_file() or path.is_symlink():
+        return None
+    try:
+        choice = json.loads(path.read_text(encoding="utf-8"))
+        info = target.stat()
+        if (choice["exe"] != str(target)
+                or choice["fingerprint"] != [info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns]
+                or choice["runner_kind"] not in ("wine", "proton")):
+            return None
+        return choice
+    except (OSError, KeyError, ValueError, TypeError):
+        return None
+
+
+def remember_direct_choice(exe, kind):
+    target = check_exe(exe)
+    if kind not in ("wine", "proton"):
+        raise ValueError("Choose Wine or Proton")
+    info = target.stat()
+    path = direct_state_path(target)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_symlink():
+        raise ValueError("Refusing to replace a linked choice file")
+    payload = {
+        "exe": str(target), "runner_kind": kind,
+        "fingerprint": [info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns],
+    }
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                     prefix=".direct-", delete=False) as file:
+        temp = Path(file.name)
+        file.write(json.dumps(payload))
+    try:
+        temp.chmod(0o600)
+        temp.replace(path)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def open_known_exe(exe):
+    """Return False when first-run approval or missing runner setup is required."""
+    choice = direct_choice(exe)
+    if not choice:
+        return False
+    kind = choice["runner_kind"]
+    runner = detect_proton() if kind == "proton" else detect_wine()
+    if not runner or (kind == "proton" and not proton_runtime_status()["ready"]):
+        return False
+    start_exe(runner, prefix_for_exe(exe), exe, runner_kind=kind)
+    return True
+
+
+def search_icons(query):
+    """Search Iconify's Simple Icons (logos) and Lucide (generic) collections."""
+    query = query.strip()
+    if not 2 <= len(query) <= 60 or any(ord(char) < 32 for char in query):
+        raise ValueError("Enter 2–60 characters to search for an icon")
+    url = "https://api.iconify.design/search?" + urllib.parse.urlencode({
+        "query": query, "prefixes": "simple-icons,lucide", "limit": 32,
+    })
+    data = iconify_request(url, 128 * 1024)
+    icons = json.loads(data).get("icons", [])
+    if not isinstance(icons, list):
+        raise ValueError("Invalid icon search response")
+    return [icon for icon in icons[:32] if isinstance(icon, str) and ICON_ID.fullmatch(icon)]
+
+
+def fetch_icon(icon_id):
+    """Save a user-chosen Iconify SVG as a small local PNG for the launcher."""
+    if not isinstance(icon_id, str) or not ICON_ID.fullmatch(icon_id):
+        raise ValueError("Choose a listed icon")
+    if not shutil.which("rsvg-convert"):
+        raise RuntimeError("Install librsvg to use online icons, or choose a local PNG")
+    prefix, name = icon_id.split(":")
+    url = f"https://api.iconify.design/{prefix}/{name}.svg?color=%237FC8FF"
+    svg = iconify_request(url, 64 * 1024)
+    if not svg.lstrip().startswith(b"<svg"):
+        raise ValueError("Icon service returned an invalid SVG")
+    result = subprocess.run(
+        ["rsvg-convert", "--format=png", "--width=128", "--height=128"],
+        input=svg, capture_output=True, timeout=8,
+    )
+    if (result.returncode or len(result.stdout) > 1024 * 1024
+            or not result.stdout.startswith(b"\x89PNG\r\n\x1a\n")):
+        raise RuntimeError("Could not render the selected icon")
+    with Image.open(BytesIO(result.stdout)) as image:
+        image.verify()
+    cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "nexora-winexe/icons"
+    cache.mkdir(parents=True, exist_ok=True)
+    path = cache / f"{prefix}-{name}.png"
+    path.write_bytes(result.stdout)
+    return path
+
 
 def extract_icon(exe):
     """Optional resource extraction; fail closed to a generic icon."""
@@ -1007,7 +1189,8 @@ def desktop_quote(value):
     return '"' + value.replace("\\", "\\\\").replace('"', '\\"').replace("`", "\\`").replace("$", "\\$") + '"'
 
 
-def save(exe, runner, prefix, name, custom_icon="", runner_kind="wine", existing_id=None):
+def save(exe, runner, prefix, name, custom_icon="", runner_kind="wine", existing_id=None,
+         use_generic_icon=False):
     exe = check_exe(exe)
     if runner_kind not in ("wine", "proton"):
         raise ValueError("Unsupported runner kind")
@@ -1036,7 +1219,7 @@ def save(exe, runner, prefix, name, custom_icon="", runner_kind="wine", existing
         icon_bytes = image.read_bytes()
         if not icon_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
             raise ValueError("Choose a PNG icon")
-    else:
+    elif not use_generic_icon:
         icon_bytes = extract_icon(exe)
     config = root / f"{identifier}.json"
     entry = apps / f"nexora-winexe-{identifier}.desktop"
@@ -1047,6 +1230,8 @@ def save(exe, runner, prefix, name, custom_icon="", runner_kind="wine", existing
         if icon_bytes:
             existing_icon.write_bytes(icon_bytes)
             icon = str(existing_icon)
+        elif use_generic_icon and existing_icon.is_file() and not existing_icon.is_symlink():
+            existing_icon.unlink()
         elif updating and existing_icon.is_file():
             icon = str(existing_icon)
         # Keep the helper independent of Noctalia's installation path and up to date.

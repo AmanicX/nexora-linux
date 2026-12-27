@@ -117,11 +117,34 @@ fi''',
             self.assertNotIn("[[launcher_provider]]", (plugin.parent / "greeter/plugin.toml").read_text())
             self.assertNotIn("[[launcher_provider]]", (plugin.parent / "winexe/plugin.toml").read_text())
             self.assertTrue((Path(directory) / ".local/bin/nexora-webapp-browser").is_file())
+            self.assertTrue((Path(directory) / ".local/bin/nexora-winexe-open").is_file())
+            exe_handler = (Path(directory) / ".local/share/applications/nexora-winexe-open.desktop").read_text()
+            self.assertIn("MimeType=application/x-dosexec;application/x-msdownload;", exe_handler)
+            self.assertIn("nexora-winexe-open", exe_handler)
+            defaults = (Path(directory) / ".config/mimeapps.list").read_text()
+            self.assertIn("application/x-dosexec=nexora-winexe-open.desktop", defaults)
+            self.assertIn(
+                "application/vnd.microsoft.portable-executable=nexora-winexe-open.desktop",
+                defaults,
+            )
+            custom = Path(directory) / ".local/share/applications/custom-exe.desktop"
+            custom.write_text(
+                "[Desktop Entry]\nType=Application\nName=Other EXE handler\n"
+                "Exec=/usr/bin/true %f\nMimeType=application/x-dosexec;\n"
+            )
+            subprocess.run(
+                ["xdg-mime", "default", custom.name, "application/x-dosexec"],
+                env=env, check=True,
+            )
             portal = Path(directory) / ".config/xdg-desktop-portal/niri-portals.conf"
             self.assertIn("FileChooser=luciole;gtk;", portal.read_text())
             again = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True)
             self.assertEqual(again.returncode, 0, again.stderr)
             self.assertIn("updated", again.stdout)
+            self.assertIn(
+                "application/x-dosexec=custom-exe.desktop",
+                (Path(directory) / ".config/mimeapps.list").read_text(),
+            )
 
     def test_existing_managed_registry_gains_plugins_without_losing_settings(self):
         import tomllib

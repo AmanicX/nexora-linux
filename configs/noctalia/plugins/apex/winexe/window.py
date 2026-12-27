@@ -14,12 +14,20 @@ import portal_chooser
 
 
 class Window:
-    def __init__(self, app, accent, removal=None):
+    direct = False
+    direct_offer = False
+
+    def __init__(self, app, accent, removal=None, initial_exe=None):
         self.app = app
         self.exe = None
+        self.direct = initial_exe is not None
+        self.direct_offer = False
+        self.installer_before = {}
+        self.shortcut_target = None
+        self.candidates = []
         self.wine = backend.detect_wine()
         self.proton = backend.detect_proton()
-        self.runner_mode = "auto"  # "auto" | "wine" | "proton"
+        self.runner_mode = "proton" if self.direct else "auto"  # "auto" | "wine" | "proton"
         self.recommended_kind = "wine"
         self.recommended_reason = ""
         self.existing_entry = None
@@ -27,10 +35,12 @@ class Window:
         self.busy = False
         self.tested = False
         self.confirmed = False
-        self.window = Gtk.ApplicationWindow(application=app, title="Add Windows app")
+        self.window = Gtk.ApplicationWindow(
+            application=app, title="Open Windows app" if self.direct else "Add Windows app"
+        )
         app.hold()
         self.window.connect("destroy", lambda *_: app.release())
-        self.window.set_default_size(560, 440)
+        self.window.set_default_size(560, 520 if self.direct else 440)
         self.window.set_resizable(True)
         self.window.add_css_class("nexora-winexe")
         css = Gtk.CssProvider()
@@ -53,7 +63,10 @@ class Window:
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         for edge in ("top", "bottom", "start", "end"):
             getattr(box, f"set_margin_{edge}")(20)
-        self.window.set_child(box)
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.set_child(box)
+        self.window.set_child(scroll)
 
         if removal:
             identifier, name = removal
@@ -76,6 +89,7 @@ class Window:
         row.append(self.path_label)
         self.choose = Gtk.Button(label="Choose .exe…")
         self.choose.connect("clicked", self.choose_file)
+        self.choose.set_visible(not self.direct)
         row.append(self.choose)
         box.append(row)
 
@@ -87,12 +101,12 @@ class Window:
             btn = Gtk.ToggleButton(label=label)
             if first_btn is None:
                 first_btn = btn
-                btn.set_active(True)
             else:
                 btn.set_group(first_btn)
             btn.connect("toggled", self.on_runner_toggled, mode)
             runner_row.append(btn)
             self.runner_buttons[mode] = btn
+        self.runner_buttons[self.runner_mode].set_active(True)
         self.runner_hint = Gtk.Label(label="", xalign=0, ellipsize=3)
         self.runner_hint.set_hexpand(True)
         runner_row.append(self.runner_hint)
@@ -109,7 +123,28 @@ class Window:
         box.append(self.test)
         self.success = Gtk.CheckButton(label="I tested the app and it worked fully")
         self.success.connect("toggled", self.confirm_success)
+        self.success.set_visible(not self.direct)
         box.append(self.success)
+        self.installer = Gtk.CheckButton(label="This .exe installs another app")
+        self.installer.set_visible(self.direct)
+        self.installer.connect("toggled", self.installer_changed)
+        box.append(self.installer)
+        self.target_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self.target_box.append(Gtk.Label(label="Shortcut target", xalign=0))
+        target_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.target_list = Gtk.DropDown.new_from_strings(["Use the opened .exe"])
+        self.target_list.set_hexpand(True)
+        self.target_list.connect("notify::selected", self.select_shortcut_target)
+        target_row.append(self.target_list)
+        self.refresh_target = Gtk.Button(label="Find installed app")
+        self.refresh_target.connect("clicked", self.refresh_installed_apps)
+        target_row.append(self.refresh_target)
+        self.browse_target = Gtk.Button(label="Browse…")
+        self.browse_target.connect("clicked", self.browse_shortcut_target)
+        target_row.append(self.browse_target)
+        self.target_box.append(target_row)
+        self.target_box.set_visible(False)
+        box.append(self.target_box)
         self.name = Gtk.Entry(placeholder_text="App name")
         self.name.connect("changed", lambda *_: self.update())
         box.append(self.name)
@@ -121,12 +156,27 @@ class Window:
         browse_icon = Gtk.Button(label="Browse…")
         browse_icon.connect("clicked", self.choose_icon)
         row.append(browse_icon)
+        self.browse_icon_button = browse_icon
+        self.search_icon_button = Gtk.Button(label="Search icons…")
+        self.search_icon_button.connect("clicked", self.search_icon)
+        self.search_icon_button.set_visible(self.direct)
+        row.append(self.search_icon_button)
         box.append(row)
+        self.generic_icon = Gtk.CheckButton(label="Use generic icon instead")
+        self.generic_icon.set_visible(self.direct)
+        self.generic_icon.connect("toggled", lambda *_: self.update())
+        box.append(self.generic_icon)
         self.save = Gtk.Button(label="Create app launcher")
         self.save.add_css_class("suggested-action")
         self.save.connect("clicked", self.create)
         box.append(self.save)
+        self.skip = Gtk.Button(label="No shortcut · just run")
+        self.skip.connect("clicked", self.skip_shortcut)
+        self.skip.set_visible(False)
+        box.append(self.skip)
         self.update()
+        if initial_exe is not None:
+            self.set_executable(initial_exe)
         self.window.present()
 
     def active_runner_kind(self):
@@ -155,7 +205,7 @@ class Window:
              else f"Download Proton runtime (~{runtime['estimated_mb']} MB)")
             if kind == "proton" else "Install Wine (requires authentication)"
         )
-        self.test.set_label(f"Test-run with {label_kind}")
+        self.test.set_label(f"Run with {label_kind}" if self.direct else f"Test-run with {label_kind}")
         self.setup.set_visible(
             (not runner and backend.is_arch()) or bool(runtime and not runtime["ready"])
         )
@@ -163,13 +213,25 @@ class Window:
         self.setup.set_sensitive(not self.busy)
         for btn in self.runner_buttons.values():
             btn.set_sensitive(not self.busy)
-        self.test.set_sensitive(bool(self.exe and runner and not self.busy))
+        self.test.set_sensitive(bool(
+            self.exe and runner and not self.busy and (not self.direct or not runtime or runtime["ready"])
+        ))
         self.success.set_sensitive(self.tested and not self.busy)
-        editable = self.confirmed and not self.busy
+        editable = (self.confirmed or self.direct_offer) and not self.busy
         self.name.set_sensitive(editable)
-        self.icon.set_sensitive(editable)
+        self.icon.set_sensitive(editable and not self.generic_icon.get_active())
+        self.browse_icon_button.set_sensitive(editable and not self.generic_icon.get_active())
+        self.search_icon_button.set_sensitive(editable and not self.generic_icon.get_active())
+        self.generic_icon.set_sensitive(editable)
+        self.skip.set_visible(self.direct and self.direct_offer)
+        self.target_box.set_visible(self.direct and self.direct_offer)
         self.save.set_label("Update app launcher" if getattr(self, "existing_entry", None) else "Create app launcher")
-        self.save.set_sensitive(editable and bool(self.name.get_text().strip()))
+        self.save.set_sensitive(editable and bool(self.name.get_text().strip())
+                                and (not self.direct or self.shortcut_target is not None))
+        if self.direct:
+            self.refresh_target.set_sensitive(not self.busy)
+            self.browse_target.set_sensitive(not self.busy)
+            self.installer.set_sensitive(not self.busy and not self.direct_offer)
 
         if self.runner_mode == "auto" and self.recommended_reason:
             self.runner_hint.set_label(f"→ {label_kind}")
@@ -201,7 +263,7 @@ class Window:
                 if not rt["ready"]:
                     rt_note = (
                         f" Proton runtime is not installed yet (~{rt['estimated_mb']} MB one-time download; "
-                        "Test-run will open the download screen)."
+                        "Approve the download above to continue)."
                     )
             if existing:
                 old_kind = "Proton" if existing.get("runner_kind") == "proton" else "Wine"
@@ -211,6 +273,11 @@ class Window:
                 )
             else:
                 self.status.set_label(f"{prefix_note}{self.recommended_reason}.{rt_note}")
+        if self.direct and self.exe and not self.tested and not self.busy and runner and (
+                kind != "proton" or not runtime or runtime["ready"]):
+            self.status.set_label(
+                f"Ready to open with {label_kind}. Run it, then choose whether to add a shortcut."
+            )
 
     def work(self, action, done):
         self.busy = True
@@ -225,6 +292,34 @@ class Window:
 
         threading.Thread(target=run, daemon=True).start()
 
+    def set_executable(self, path):
+        exe = backend.check_exe(path)
+        self.exe = exe
+        self.shortcut_target = exe if not backend.is_installer(exe) else None
+        self.recommended_kind, self.recommended_reason = backend.recommend_runner(exe)
+        self.existing_entry = backend.find_existing_for_exe(exe)
+        self.prefix = backend.prefix_for_exe(exe)
+        if self.direct:
+            remembered = backend.direct_choice(exe)
+            selected = (remembered or self.existing_entry or {}).get("runner_kind")
+            if selected in self.runner_buttons:
+                self.runner_buttons[selected].set_active(True)
+            self.installer.set_active(backend.is_installer(exe))
+        self.tested = False
+        self.confirmed = False
+        self.success.set_active(False)
+        self.name.set_text(
+            self.existing_entry["name"] if self.existing_entry else backend.suggested_name(exe)
+        )
+        self.path_label.set_label(str(exe))
+        self.update()
+
+    def installer_changed(self, button):
+        if not self.exe or not self.direct:
+            return
+        self.shortcut_target = None if button.get_active() else self.exe
+        self.update()
+
     def choose_file(self, *_):
         def selected(path, error):
             if error:
@@ -232,22 +327,9 @@ class Window:
             if not path:
                 return
             try:
-                exe = backend.check_exe(path)
+                self.set_executable(path)
             except (OSError, ValueError, TypeError) as exc:
                 self.status.set_label(str(exc))
-                return
-            self.exe = exe
-            self.recommended_kind, self.recommended_reason = backend.recommend_runner(exe)
-            self.existing_entry = backend.find_existing_for_exe(exe)
-            self.prefix = backend.prefix_for_exe(exe)
-            self.tested = False
-            self.confirmed = False
-            self.success.set_active(False)
-            self.name.set_text(
-                self.existing_entry["name"] if self.existing_entry else backend.suggested_name(exe)
-            )
-            self.path_label.set_label(str(exe))
-            self.update()
 
         portal_chooser.choose_file("Choose Windows executable", ["*.exe", "*.EXE"], selected)
 
@@ -257,8 +339,131 @@ class Window:
                 self.status.set_label(error)
             elif path:
                 self.icon.set_text(path)
+                if self.direct:
+                    self.generic_icon.set_active(False)
 
         portal_chooser.choose_file("Choose PNG icon", ["*.png", "*.PNG"], selected)
+
+    def search_icon(self, *_):
+        popup = Gtk.Window(transient_for=self.window, modal=True, title="Search launcher icons")
+        popup.set_default_size(480, 440)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        for edge in ("top", "bottom", "start", "end"):
+            getattr(box, f"set_margin_{edge}")(20)
+        popup.set_child(box)
+        box.append(Gtk.Label(label="Search Iconify · Simple Icons and Lucide", xalign=0))
+        search_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        query = Gtk.Entry(placeholder_text="App or icon name")
+        query.set_hexpand(True)
+        query.set_text(self.name.get_text())
+        search_row.append(query)
+        search = Gtk.Button(label="Search")
+        search_row.append(search)
+        box.append(search_row)
+        message = Gtk.Label(label="Search, then select an icon to preview.", xalign=0, wrap=True)
+        box.append(message)
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_min_content_height(200)
+        scroll.set_vexpand(True)
+        results = Gtk.ListBox()
+        scroll.set_child(results)
+        box.append(scroll)
+        preview = Gtk.Image()
+        preview.set_pixel_size(64)
+        box.append(preview)
+        box.append(Gtk.Label(
+            label="Simple Icons logos may be trademarks. You can also use your own PNG or the generic icon.",
+            xalign=0, wrap=True,
+        ))
+        buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        buttons.set_halign(Gtk.Align.END)
+        source = Gtk.LinkButton.new_with_label(
+            "https://icon-sets.iconify.design/", "Browse Iconify"
+        )
+        buttons.append(source)
+        use = Gtk.Button(label="Use selected icon")
+        use.set_sensitive(False)
+        buttons.append(use)
+        box.append(buttons)
+        state = {"closed": False, "icons": [], "chosen": None, "request": 0}
+        popup.connect("destroy", lambda *_: state.__setitem__("closed", True))
+
+        def async_job(action, callback):
+            def work():
+                try:
+                    value, error = action(), None
+                except Exception as exc:
+                    value, error = None, str(exc)
+                GLib.idle_add(callback, value, error)
+
+            threading.Thread(target=work, daemon=True).start()
+
+        def on_search(*_):
+            state["request"] += 1
+            request = state["request"]
+            search.set_sensitive(False)
+            use.set_sensitive(False)
+            state["chosen"] = None
+            message.set_label("Searching Iconify…")
+
+            def finished(icons, error):
+                if state["closed"] or request != state["request"]:
+                    return False
+                search.set_sensitive(True)
+                state["icons"] = icons or []
+                while child := results.get_first_child():
+                    results.remove(child)
+                if error:
+                    message.set_label(f"Icon search failed: {error}")
+                else:
+                    message.set_label(
+                        f"{len(state['icons'])} results. Select one to preview."
+                        if icons else "No icons found. Try another search or use a local image."
+                    )
+                    for icon_id in state["icons"]:
+                        row = Gtk.ListBoxRow()
+                        row.set_child(Gtk.Label(label=icon_id.replace(":", " · "), xalign=0))
+                        results.append(row)
+                return False
+
+            async_job(lambda: backend.search_icons(query.get_text()), finished)
+
+        def on_selected(_list, row):
+            if row is None or row.get_index() >= len(state["icons"]):
+                return
+            icon_id = state["icons"][row.get_index()]
+            state["request"] += 1
+            request = state["request"]
+            state["chosen"] = None
+            use.set_sensitive(False)
+            message.set_label(f"Loading {icon_id}…")
+
+            def finished(path, error):
+                if state["closed"] or request != state["request"]:
+                    return False
+                if error:
+                    message.set_label(f"Could not load icon: {error}")
+                else:
+                    state["chosen"] = path
+                    preview.set_from_file(str(path))
+                    use.set_sensitive(True)
+                    message.set_label(f"Selected {icon_id}")
+                return False
+
+            async_job(lambda: backend.fetch_icon(icon_id), finished)
+
+        def use_selected(*_):
+            if state["chosen"]:
+                self.icon.set_text(str(state["chosen"]))
+                self.generic_icon.set_active(False)
+                popup.close()
+
+        search.connect("clicked", on_search)
+        query.connect("activate", on_search)
+        results.connect("row-selected", on_selected)
+        use.connect("clicked", use_selected)
+        popup.present()
+        query.grab_focus()
 
     def install(self, *_):
         kind = self.active_runner_kind()
@@ -294,6 +499,11 @@ class Window:
                 self.wine = runner
             self.update()
             self.status.set_label(error or f"{'Proton' if kind == 'proton' else 'Wine'} ready: {runner}")
+            if self.direct and not error:
+                if kind == "proton" and not backend.proton_runtime_status()["ready"]:
+                    self.open_proton_setup_popup(backend.proton_runtime_status(), runner)
+                else:
+                    self._launch_test_run(kind, runner)
 
         self.work(backend.install_proton if kind == "proton" else backend.install_wine, done)
 
@@ -453,6 +663,7 @@ class Window:
 
     def _launch_test_run(self, kind, runner):
         prefix, exe = self.prefix, self.exe
+        direct = self.direct
         self.status.set_label(
             "Starting app with standalone Proton…"
             if kind == "proton" else
@@ -461,19 +672,37 @@ class Window:
 
         def action():
             backend.prepare_prefix(runner, prefix, runner_kind=kind)
-            return backend.start_exe(runner, prefix, exe, runner_kind=kind)
+            before = backend.installed_executables(prefix) if direct else {}
+            process = backend.start_exe(runner, prefix, exe, runner_kind=kind)
+            return process, before
 
-        def done(process, error):
+        def done(result, error):
             self.busy = False
             if not error:
+                process, before = result
                 self.tested = True
-                self.status.set_label(
-                    "Test started. Try the app. Check the box only if it works fully; "
-                    "closing the app after testing is OK."
-                )
-                GLib.timeout_add(1500, self.check_process, process)
+                if self.direct:
+                    try:
+                        backend.remember_direct_choice(exe, kind)
+                    except (OSError, ValueError) as exc:
+                        self.status.set_label(f"App started, but the next-open preference was not saved: {exc}")
+                    self.direct_offer = True
+                    self.installer_before = before
+                    if self.installer.get_active():
+                        self.status.set_label(
+                            "Installer started. When it finishes, choose the installed app for a shortcut."
+                        )
+                        GLib.timeout_add(1500, self.check_direct_installer, process)
+                    else:
+                        self.status.set_label("App started. Add it to the launcher, or skip.")
+                else:
+                    self.status.set_label(
+                        "Test started. Try the app. Check the box only if it works fully; "
+                        "closing the app after testing is OK."
+                    )
+                    GLib.timeout_add(1500, self.check_process, process)
             else:
-                self.status.set_label(f"Test failed: {error}")
+                self.status.set_label(f"Could not start: {error}" if self.direct else f"Test failed: {error}")
             self.update()
 
         self.work(action, done)
@@ -486,6 +715,66 @@ class Window:
             )
         return False
 
+    def check_direct_installer(self, process):
+        if process.poll() is None:
+            return True
+        if self.shortcut_target is None and self.window.get_visible():
+            self.refresh_installed_apps()
+        return False
+
+    def refresh_installed_apps(self, *_):
+        if not self.direct_offer or self.busy or not self.exe:
+            return
+        self.status.set_label("Looking for new apps in this Windows prefix…")
+
+        def done(candidates, error):
+            self.busy = False
+            if error:
+                self.status.set_label(f"Could not scan installed apps: {error}")
+                return
+            self.candidates = candidates
+            labels = ["Choose installed app…"]
+            labels.extend(str(path.relative_to(self.prefix)) for path in candidates)
+            self.target_list.set_model(Gtk.StringList.new(labels))
+            self.shortcut_target = None
+            self.update()
+            self.status.set_label(
+                f"Found {len(candidates)} possible app(s). Select the correct .exe before saving."
+                if candidates else
+                "No new app found in this prefix. Wait for setup to finish, refresh, or browse for its .exe."
+            )
+
+        self.work(lambda: backend.installed_candidates(self.prefix, self.installer_before), done)
+
+    def select_shortcut_target(self, dropdown, _param):
+        if not self.direct_offer or not self.candidates:
+            return
+        index = dropdown.get_selected()
+        if not 1 <= index <= len(self.candidates):
+            self.shortcut_target = None
+        else:
+            self.shortcut_target = self.candidates[index - 1]
+            self.name.set_text(backend.suggested_name(self.shortcut_target))
+        self.update()
+
+    def browse_shortcut_target(self, *_):
+        def selected(path, error):
+            if error:
+                self.status.set_label(error)
+            elif path:
+                try:
+                    self.shortcut_target = backend.check_exe(path)
+                    self.name.set_text(backend.suggested_name(self.shortcut_target))
+                    self.status.set_label(f"Shortcut will open: {self.shortcut_target}")
+                    self.update()
+                except (OSError, ValueError) as exc:
+                    self.status.set_label(str(exc))
+
+        portal_chooser.choose_file("Choose the installed app .exe", ["*.exe", "*.EXE"], selected)
+
+    def skip_shortcut(self, *_):
+        self.window.close()
+
     def confirm_success(self, button):
         self.confirmed = self.tested and button.get_active()
         if self.confirmed:
@@ -497,11 +786,16 @@ class Window:
     def create(self, *_):
         kind = self.active_runner_kind()
         runner = self.active_runner_path()
-        if not (self.tested and self.confirmed and self.exe and runner):
+        if not (self.tested and (self.confirmed or self.direct_offer) and self.exe and runner):
+            return
+        if self.direct and not self.shortcut_target:
+            self.status.set_label("Choose the installed app .exe before creating a shortcut.")
             return
         self.status.set_label("Creating desktop entry…")
-        exe, prefix = self.exe, self.prefix
-        name, icon = self.name.get_text(), self.icon.get_text().strip()
+        exe, prefix = self.shortcut_target if self.direct else self.exe, self.prefix
+        name = self.name.get_text()
+        generic = self.direct and self.generic_icon.get_active()
+        icon = "" if generic else self.icon.get_text().strip()
 
         def done(entry, error):
             self.busy = False
@@ -512,12 +806,15 @@ class Window:
                 self.window.close()
 
         existing = getattr(self, "existing_entry", None)
+        if self.direct and exe != self.exe:
+            existing = backend.find_existing_for_exe(exe)
         existing_id = existing["id"] if existing and not existing.get("legacy") else None
         legacy_id = f"legacy:{existing['id']}" if existing and existing.get("legacy") else None
 
         def save_action():
             entry = backend.save(
-                exe, runner, prefix, name, icon, runner_kind=kind, existing_id=existing_id
+                exe, runner, prefix, name, icon, runner_kind=kind, existing_id=existing_id,
+                use_generic_icon=generic,
             )
             if legacy_id:
                 try:
@@ -551,14 +848,15 @@ class Window:
 
 
 def main():
-    accent = sys.argv[1] if len(sys.argv) > 1 else ""
+    direct = sys.argv[2] if len(sys.argv) == 3 and sys.argv[1] == "--open" else None
+    accent = "" if direct else sys.argv[1] if len(sys.argv) > 1 else ""
     removal = (
         (sys.argv[3], sys.argv[4])
         if len(sys.argv) == 5 and sys.argv[2] in ("remove", "--remove")
         else None
     )
     app = Gtk.Application(application_id="dev.apex.NoctaliaWinexe", flags=Gio.ApplicationFlags.NON_UNIQUE)
-    app.connect("activate", lambda application: Window(application, accent, removal))
+    app.connect("activate", lambda application: Window(application, accent, removal, direct))
     app.run([])
 
 

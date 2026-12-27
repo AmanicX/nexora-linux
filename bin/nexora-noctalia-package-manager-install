@@ -76,6 +76,37 @@ if path.is_file() and not path.is_symlink():
 PY
 mkdir -p -- "${HOME}/.local/bin"
 install -m 755 -- "${root}/bin/nexora-webapp-browser" "${HOME}/.local/bin/nexora-webapp-browser"
+install -m 755 -- "${root}/bin/nexora-winexe-open" "${HOME}/.local/bin/nexora-winexe-open"
+python3 - "${data_home}" "${HOME}/.local/bin/nexora-winexe-open" <<'PY'
+from pathlib import Path
+import subprocess
+import sys
+
+data_home, handler = map(Path, sys.argv[1:])
+apps = data_home / "applications"
+apps.mkdir(parents=True, exist_ok=True)
+entry = apps / "nexora-winexe-open.desktop"
+if entry.is_symlink():
+    raise SystemExit("Refusing to replace a linked .exe file association")
+quoted = '"' + str(handler).replace("%", "%%").replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$").replace("`", "\\`") + '"'
+entry.write_text(
+    "[Desktop Entry]\nType=Application\nName=Run Windows app with Nexora\n"
+    f"Exec={quoted} %f\n"
+    "Icon=application-x-executable\nTerminal=false\nNoDisplay=true\n"
+    "MimeType=application/x-dosexec;application/x-msdownload;"
+    "application/vnd.microsoft.portable-executable;\n"
+)
+subprocess.run(["update-desktop-database", str(apps)], check=False,
+               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+for mime in ("application/x-dosexec", "application/x-msdownload",
+             "application/vnd.microsoft.portable-executable"):
+    current = subprocess.run(["xdg-mime", "query", "default", mime],
+                             capture_output=True, text=True, check=False)
+    if current.returncode or current.stdout.strip() in ("", entry.name):
+        subprocess.run(["xdg-mime", "default", entry.name, mime], check=True)
+    else:
+        print(f"Preserved existing .exe handler for {mime}: {current.stdout.strip()}")
+PY
 python3 - "${plugins}/package-manager" <<'PY'
 import importlib.util
 from pathlib import Path

@@ -13,6 +13,8 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
+from PIL import Image
+
 
 BACKEND_PATH = (
     Path(__file__).resolve().parents[2]
@@ -33,6 +35,103 @@ with patch.dict(sys.modules, {"backend": backend, "portal_chooser": portal_choos
 
 
 class WinexeTests(unittest.TestCase):
+    def test_direct_open_remembers_runner_without_registering_a_shortcut(self):
+        with tempfile.TemporaryDirectory() as directory, \
+             patch.dict(os.environ, {"XDG_DATA_HOME": directory}):
+            exe = Path(directory) / "My Game.exe"
+            exe.write_bytes(b"MZ" + b"\x00" * 128)
+            self.assertIsNone(backend.direct_choice(exe))
+            with patch.object(backend, "detect_proton", return_value="/usr/bin/umu-run"), \
+                 patch.object(backend, "proton_runtime_status", return_value={"ready": True}), \
+                 patch.object(backend, "start_exe") as start:
+                self.assertFalse(backend.open_known_exe(exe))
+                backend.remember_direct_choice(exe, "proton")
+                self.assertTrue(backend.open_known_exe(exe))
+                start.assert_called_once_with(
+                    "/usr/bin/umu-run", backend.prefix_for_exe(exe), exe,
+                    runner_kind="proton",
+                )
+            self.assertFalse((Path(directory) / "applications").exists())
+            exe.write_bytes(b"MZ" + b"\x00" * 129)
+            self.assertIsNone(backend.direct_choice(exe))
+            self.assertFalse(backend.open_known_exe(exe))
+
+    def test_installer_scan_finds_only_new_app_inside_prefix(self):
+        with tempfile.TemporaryDirectory() as directory:
+            prefix = Path(directory) / "prefix"
+            program = prefix / "proton-prefix/drive_c/Program Files/My App"
+            program.mkdir(parents=True)
+            original = program / "old.exe"
+            original.write_bytes(b"MZ")
+            before = backend.installed_executables(prefix)
+            (program / "My App.exe").write_bytes(b"MZ")
+            (program / "uninstall.exe").write_bytes(b"MZ")
+            (program / "outside.exe").symlink_to(original)
+            self.assertEqual(backend.installed_candidates(prefix, before), [program / "My App.exe"])
+            self.assertTrue(backend.is_installer("/tmp/MyAppSetup.exe"))
+            self.assertFalse(backend.is_installer("/tmp/My App.exe"))
+
+    def test_iconify_search_and_render_reject_unlisted_icons_and_redirects(self):
+        with patch.object(backend, "iconify_request", return_value=json.dumps({
+            "icons": ["simple-icons:firefox", "lucide:image", "other:restricted", "../bad"],
+        }).encode()) as request:
+            self.assertEqual(backend.search_icons("firefox"), [
+                "simple-icons:firefox", "lucide:image",
+            ])
+            self.assertIn("prefixes=simple-icons%2Clucide", request.call_args.args[0])
+        with self.assertRaises(ValueError):
+            backend.fetch_icon("../etc/passwd")
+        with tempfile.TemporaryDirectory() as directory, \
+             patch.dict(os.environ, {"XDG_CACHE_HOME": directory}):
+            image = Image.new("RGBA", (32, 32), "blue")
+            png = BytesIO()
+            image.save(png, format="PNG")
+            with patch.object(backend, "iconify_request", return_value=b'<svg xmlns="http://www.w3.org/2000/svg"/>'), \
+                 patch.object(backend.shutil, "which", return_value="/usr/bin/rsvg-convert"), \
+                 patch.object(backend.subprocess, "run",
+                              return_value=SimpleNamespace(returncode=0, stdout=png.getvalue())) as convert:
+                path = backend.fetch_icon("simple-icons:firefox")
+            self.assertEqual(path.read_bytes(), png.getvalue())
+            self.assertEqual(convert.call_args.kwargs["input"][:4], b"<svg")
+        with self.assertRaises(ValueError):
+            backend.IconifyNoRedirect().redirect_request(None, None, 302, "", {}, "http://localhost/")
+
+    def test_direct_shortcut_uses_installed_exe_and_same_prefix(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"XDG_DATA_HOME": directory}):
+            prefix = Path(directory) / "prefix"
+            original = Path(directory) / "setup.exe"
+            original.write_bytes(b"MZ")
+            target = prefix / "drive_c/Program Files/Tool/Tool.exe"
+            target.parent.mkdir(parents=True)
+            target.write_bytes(b"MZ")
+            with patch.object(backend, "wine_env", return_value={}):
+                entry = backend.save(target, "/usr/bin/wine", prefix, "Tool",
+                                     runner_kind="wine", use_generic_icon=True)
+            config = json.loads(next((Path(directory) / "nexora-winexe").glob("*.json")).read_text())
+            self.assertEqual(config["exe"], str(target))
+            self.assertEqual(config["prefix"], str(prefix))
+            self.assertEqual(entry.read_text().split("Icon=")[1].splitlines()[0], "application-x-executable")
+            # The /winexe remove mode uses this list for both plugin-created
+            # and double-click-created launchers.
+            listed = backend.managed_entries("tool")
+            self.assertEqual(len(listed), 1)
+            self.assertEqual(listed[0]["name"], "Tool")
+            backend.remove(listed[0]["id"])
+            self.assertEqual(backend.managed_entries(), [])
+            self.assertFalse(entry.exists())
+            self.assertTrue(target.exists())
+            self.assertTrue(prefix.exists())
+
+    def test_installed_exe_reuses_the_setup_prefix_on_direct_open(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"XDG_DATA_HOME": directory}):
+            root = backend.app_home() / "prefixes" / ("a" * 24)
+            for suffix in ("drive_c/Program Files/Tool/Tool.exe",
+                           "proton-prefix/drive_c/Program Files/Tool/Tool.exe"):
+                target = root / suffix
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(b"MZ")
+                self.assertEqual(backend.prefix_for_exe(target), root)
+
     def test_runner_install_never_waits_for_terminal_confirmation(self):
         for installer, binary, package in (
             (backend.install_proton, "detect_proton", "umu-launcher"),
@@ -104,6 +203,12 @@ class WinexeTests(unittest.TestCase):
         popup.runner_hint = Mock()
         popup.status = Mock()
         popup.runner_buttons = {"proton": Mock()}
+        popup.generic_icon = Mock()
+        popup.generic_icon.get_active.return_value = False
+        popup.browse_icon_button = Mock()
+        popup.search_icon_button = Mock()
+        popup.skip = Mock()
+        popup.target_box = Mock()
         with patch.object(window.backend, "proton_runtime_status", return_value={
             "ready": False, "estimated_mb": 700,
         }):

@@ -1,5 +1,19 @@
 # Changelog
 
+## v3.2.0 — Open Windows executables from the file manager
+
+- Register a desktop `.exe` handler for DOS/PE MIME types without replacing
+  another handler already selected by the user. Launch subsequent opens of the
+  same executable directly through its remembered Wine or Proton runner.
+- Offer first-run installation of umu-launcher and an explicitly approved
+  download of GE-Proton and the Steam Linux Runtime. Reuse per-app prefixes.
+- After starting a new executable, offer an optional application launcher.
+  Choose a local PNG, search Iconify's Simple Icons/Lucide collections, use
+  an extracted icon, or select the generic icon.
+- Detect newly installed executables in setup's prefix and require a choice
+  before creating an installed-app launcher; allow a manual browse when the
+  installer does not place its executable in the expected locations.
+
 ## v3.1.7 — Live pacman download and dependency progress
 
 - Read pacman's own terminal transfer updates rather than trying to inspect

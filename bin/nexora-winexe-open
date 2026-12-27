@@ -1,0 +1,27 @@
+#!/usr/bin/env python3
+"""Default file-manager action for Windows executables, with first-run approval."""
+
+import os
+from pathlib import Path
+import sys
+
+
+def main():
+    if len(sys.argv) != 2:
+        raise SystemExit("Usage: nexora-winexe-open /path/to/program.exe")
+    plugin = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+    plugin = plugin / "noctalia/plugins/apex/winexe"
+    sys.path.insert(0, str(plugin))
+    import backend
+
+    exe = backend.check_exe(sys.argv[1])
+    if backend.open_known_exe(exe):
+        return
+    window = plugin / "window.py"
+    if not window.is_file():
+        raise SystemExit("Windows app setup is missing. Reinstall the Nexora desktop files.")
+    os.execv(sys.executable, [sys.executable, str(window), "--open", str(exe)])
+
+
+if __name__ == "__main__":
+    main()

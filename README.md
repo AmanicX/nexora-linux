@@ -1,4 +1,4 @@
-<h1 align="center">✦ Nexora v3.1.7</h1>
+<h1 align="center">✦ Nexora v3.2.0</h1>
 
 <p align="center">
   <strong>A script-based desktop setup installer transforming Arch Linux into an elegant, high-performance Wayland environment.</strong>
@@ -21,6 +21,22 @@
 ## ✦ Overview
 
 **Nexora is NOT an ISO.** It is a modular, script-based desktop setup installer.
+
+**v3.2.0 opens Windows `.exe` files by double-click:** The desktop installer
+registers Nexora as the default `.exe` handler when no other app is already
+chosen. The first time you open a file, choose a runner and approve installing
+umu-launcher and downloading its Proton runtime if needed. Run the app, then
+optionally create a launcher with its extracted icon, your own PNG, an Iconify
+search result, or a generic icon. Setup programs offer newly installed apps
+found inside their Windows prefix (or a file chooser); select the real app
+instead of saving a shortcut to setup. Later double-clicks of the same file
+launch directly. No Noctalia winexe popup is needed to start an `.exe`.
+Shortcuts created this way appear under `/winexe` → **Remove Windows app**;
+removing one keeps the `.exe` and its saved data.
+Existing `.exe` file associations remain untouched; choose **Run Windows app
+with Nexora** in your file manager's Open With menu if another handler is set.
+Existing installs can enable the handler with
+`bin/nexora-noctalia-package-manager-install` from the updated checkout.
 
 **v3.1.7 shows live repo transfer and dependency progress:** The packager reads
 pacman's transfer percentage and file count directly, since its private
