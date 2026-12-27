@@ -3,12 +3,15 @@
 
 import json
 import fcntl
+import errno
 from html.parser import HTMLParser
 from io import BytesIO
 import ipaddress
 import os
 from pathlib import Path
+import pty
 import re
+import select
 import shlex
 import signal
 import shutil
@@ -16,6 +19,8 @@ import socket
 import subprocess
 import sys
 import tempfile
+import termios
+import struct
 import uuid
 from urllib.parse import parse_qs, unquote, urljoin, urlsplit
 from urllib.request import build_opener, HTTPRedirectHandler, Request
@@ -132,32 +137,42 @@ def operation_phase(text, category):
 
 
 class PackageProgress:
-    """Count selected packages after their pacman install step has finished.
+    """Count completed pacman install steps, including selected apps and dependencies.
 
     Pacman prints the next numbered transaction step after completing the
-    previous one. Dependencies and cache downloads do not count as selected
-    apps. The last step is only complete once the command succeeds.
+    previous one. The last step is only complete once the command succeeds.
     """
 
-    STEP = re.compile(r"^\s*\(\s*\d+/\d+\)\s+(?:installing|upgrading|reinstalling)\s+(\S+)", re.I)
-    NUMBERED_STEP = re.compile(r"^\s*\(\s*\d+/\d+\)")
-    ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+    STEP = re.compile(r"^\s*\(\s*(\d+)/(\d+)\)\s+(?:installing|upgrading|reinstalling)\s+(\S+)", re.I)
+    NUMBERED_STEP = re.compile(r"^\s*\(\s*(\d+)/(\d+)\)")
+    ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 
     def __init__(self, selected):
         self.selected = set(selected)
         self.completed = set()
         self.active = None
+        self.active_step = None
         self.partial = ""
+        self.transaction_done = 0
+        self.transaction_total = 0
 
     def feed(self, text):
         self.partial += self.ANSI.sub("", text).replace("\r", "\n")
         *lines, self.partial = self.partial.split("\n")
         for line in lines:
-            if self.NUMBERED_STEP.match(line):
-                if self.active in self.selected:
-                    self.completed.add(self.active)
+            numbered = self.NUMBERED_STEP.match(line)
+            if numbered:
+                step = tuple(map(int, numbered.groups()))
+                if self.active is not None and step != self.active_step:
+                    self.transaction_done += 1
+                    if self.active in self.selected and self.transaction_done < self.transaction_total:
+                        self.completed.add(self.active)
                 match = self.STEP.match(line)
-                self.active = match.group(1) if match else None
+                if step != self.active_step or self.active is None:
+                    self.active = match.group(3) if match else None
+                    self.active_step = step
+                if match:
+                    self.transaction_total = int(match.group(2))
         return len(self.completed)
 
 
@@ -208,6 +223,55 @@ class RepoDownloadPlan:
             "download_files_total": len(self.packages),
         }
 
+class PacmanTransfer:
+    """Parse pacman's real TTY download percentage, not private cache files."""
+
+    ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+    PERCENT = re.compile(r"(?<!\d)(\d{1,3})%\s*$")
+    TOTAL = re.compile(r"\bTotal\s+\((\d+)/(\d+)\)")
+
+    def __init__(self, plan):
+        self.plan = plan
+        self.pending = ""
+        self.percent = None
+        self.completed = 0
+
+    def feed(self, text):
+        self.pending += self.ANSI.sub("", text)
+        *lines, self.pending = re.split(r"[\r\n]", self.pending)
+        # A terminal redraw may end at the current cursor without a newline.
+        if self.PERCENT.search(self.pending):
+            lines.append(self.pending)
+            self.pending = ""
+        for line in lines:
+            match = self.PERCENT.search(line)
+            if not match:
+                continue
+            percent = int(match.group(1))
+            if percent > 100:
+                continue
+            total = self.TOTAL.search(line)
+            if total:
+                self.percent = percent
+                if int(total.group(2)) == len(self.plan.packages):
+                    self.completed = max(self.completed, min(int(total.group(1)), len(self.plan.packages)))
+            elif len(self.plan.packages) == 1:
+                filename = self.plan.packages[0][0]
+                if filename.split("-")[0] in line and ".sig" not in line:
+                    self.percent = percent
+                    if percent == 100:
+                        self.completed = 1
+
+    def snapshot(self):
+        result = self.plan.snapshot()
+        if self.percent is not None:
+            result["download_bytes"] = max(
+                result["download_bytes"], result["download_total"] * self.percent // 100,
+            )
+            result["download_files_done"] = max(result["download_files_done"], self.completed)
+            result["download_source"] = "pacman"
+        return result
+
 
 def repo_download_plan(names):
     """Use pacman's read-only dependency plan; never download during preflight."""
@@ -252,25 +316,55 @@ def run_package_command(argv, status_path=None, category="repo", aur=False, sele
     progress = PackageProgress(selected)
     phase = "Preparing AUR packages…" if aur else "Waiting for authorization…"
     plan = repo_download_plan(selected) if status_path and selected and category != "aur" else None
-    download_state = plan.snapshot() if plan else {}
+    transfer = PacmanTransfer(plan) if plan and plan.total else None
+    download_state = transfer.snapshot() if transfer else plan.snapshot() if plan else {}
     if status_path and plan:
         write_status(status_path, "running", phase, progress_done=0,
                      progress_total=len(progress.selected), **download_state)
     with tempfile.TemporaryFile() as output:
-        ACTIVE_CHILD = subprocess.Popen(
-            argv, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT,
-            start_new_session=aur,
-        )
+        master = slave = None
+        if transfer:
+            master, slave = pty.openpty()
+            fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 140, 0, 0))
+        try:
+            try:
+                ACTIVE_CHILD = subprocess.Popen(
+                    argv, stdin=subprocess.DEVNULL, stdout=slave if slave is not None else output,
+                    stderr=subprocess.STDOUT, start_new_session=aur,
+                )
+            except OSError:
+                if master is not None:
+                    os.close(master)
+                raise
+        finally:
+            if slave is not None:
+                os.close(slave)
         ACTIVE_STATUS_PATH = status_path
         ACTIVE_AUR = aur
         cursor = 0
         progress_done = 0
+        packages_done = 0
+        packages_total = 0
         try:
             while True:
                 try:
                     code = ACTIVE_CHILD.wait(timeout=0.4)
                 except subprocess.TimeoutExpired:
                     code = None
+                if master is not None:
+                    while select.select([master], [], [], 0)[0]:
+                        try:
+                            chunk = os.read(master, 65536)
+                        except OSError as exc:
+                            if exc.errno != errno.EIO:
+                                raise
+                            chunk = b""
+                        if not chunk:
+                            os.close(master)
+                            master = None
+                            break
+                        output.write(chunk)
+                    output.flush()
                 size = os.fstat(output.fileno()).st_size
                 while size > cursor:
                     chunk = os.pread(output.fileno(), min(size - cursor, 8192), cursor)
@@ -278,25 +372,35 @@ def run_package_command(argv, status_path=None, category="repo", aur=False, sele
                         break
                     cursor += len(chunk)
                     text = chunk.decode("utf-8", errors="replace")
+                    if transfer:
+                        transfer.feed(text)
                     next_phase = operation_phase(text, category)
                     next_done = progress.feed(text)
                     new_phase = next_phase or phase
-                    new_download = plan.snapshot() if plan else {}
+                    new_download = transfer.snapshot() if transfer else plan.snapshot() if plan else {}
                     if status_path and (
                         next_done != progress_done or new_phase != phase
                         or new_download != download_state
+                        or progress.transaction_done != packages_done
+                        or progress.transaction_total != packages_total
                     ):
                         write_status(status_path, "running", new_phase,
                                      progress_done=next_done, progress_total=len(progress.selected),
+                                     packages_done=progress.transaction_done,
+                                     packages_total=progress.transaction_total,
                                      **new_download)
                     progress_done = next_done
+                    packages_done = progress.transaction_done
+                    packages_total = progress.transaction_total
                     phase = new_phase
                     download_state = new_download
                 if plan and code is None:
-                    new_download = plan.snapshot()
+                    new_download = transfer.snapshot() if transfer else plan.snapshot()
                     if new_download != download_state and status_path:
                         write_status(status_path, "running", phase,
                                      progress_done=progress_done, progress_total=len(progress.selected),
+                                     packages_done=progress.transaction_done,
+                                     packages_total=progress.transaction_total,
                                      **new_download)
                     download_state = new_download
                 if code is not None:
@@ -311,6 +415,8 @@ def run_package_command(argv, status_path=None, category="repo", aur=False, sele
             ACTIVE_CHILD = None
             ACTIVE_STATUS_PATH = None
             ACTIVE_AUR = False
+            if master is not None:
+                os.close(master)
         if code:
             size = os.fstat(output.fileno()).st_size
             detail = os.pread(output.fileno(), min(size, 4096), max(0, size - 4096))
@@ -631,18 +737,23 @@ def apply(mode, category, name, extra, custom_icon="", status_path=None):
 
 
 def write_status(path, status, message="", *, progress_done=None, progress_total=None,
+                 packages_done=None, packages_total=None,
                  download_bytes=None, download_total=None,
-                 download_files_done=None, download_files_total=None):
+                 download_files_done=None, download_files_total=None, download_source=None):
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     temp = target.with_name(target.name + ".tmp")
     data = {"status": status, "message": message, "pid": os.getpid()}
     if progress_done is not None and progress_total:
         data.update(progress_done=progress_done, progress_total=progress_total)
+    if packages_done is not None and packages_total:
+        data.update(packages_done=packages_done, packages_total=packages_total)
     if download_total is not None:
         data.update(download_bytes=download_bytes, download_total=download_total,
                     download_files_done=download_files_done,
                     download_files_total=download_files_total)
+        if download_source:
+            data["download_source"] = download_source
     temp.write_text(json.dumps(data), encoding="utf-8")
     temp.replace(target)
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## v3.1.7 — Live pacman download and dependency progress
+
+- Read pacman's own terminal transfer updates rather than trying to inspect
+  archives inside its private `alpm` download directory. Show live estimated
+  bytes and the changing transfer count; pulse when pacman has not reported
+  a usable percentage instead of displaying a false 0%.
+- Show completed package installation steps, including dependencies, once
+  installation begins. During the download phase, say installation is waiting
+  for downloads rather than leaving an unexplained 0-of-1 app counter.
+
 ## v3.1.6 — Install Windows runners without an executable
 
 - Answer pacman's confirmation non-interactively after the user approves Wine

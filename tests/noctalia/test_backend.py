@@ -417,6 +417,36 @@ class SearchTests(unittest.TestCase):
         )):
             self.assertIsNone(backend.repo_download_plan(["vlc"]))
 
+    def test_pacman_tty_total_updates_live_bytes_and_file_count(self):
+        with tempfile.TemporaryDirectory() as directory:
+            plan = backend.RepoDownloadPlan([
+                ("fmt-1-x86_64.pkg.tar.zst", 1024),
+                ("scrcpy-1-x86_64.pkg.tar.zst", 3072),
+            ], [pathlib.Path(directory)])
+            transfer = backend.PacmanTransfer(plan)
+            transfer.feed("\x1b[?25l:: Retrieving packages...\r")
+            self.assertNotIn("download_source", transfer.snapshot())
+            transfer.feed("Total (1/2)  1.0 KiB  20 KiB/s 00:02 [##] 2")
+            transfer.feed("5%\r\x1b[1A\x1b[KTotal (2/2) 4.0 KiB 50 KiB/s 00:01 [####] 75%\r")
+            self.assertEqual(transfer.snapshot()["download_bytes"], 3072)
+            self.assertEqual(transfer.snapshot()["download_files_done"], 2)
+            self.assertEqual(transfer.snapshot()["download_source"], "pacman")
+            transfer.feed(":: checking package integrity... 100%\n")
+            self.assertEqual(transfer.snapshot()["download_bytes"], 3072)
+            transfer.feed("Total (2/2) 4.0 KiB 50 KiB/s 00:01 [#####] 100%\r")
+            self.assertEqual(transfer.snapshot()["download_bytes"], 4096)
+
+    def test_pacman_tty_single_package_ignores_signature(self):
+        with tempfile.TemporaryDirectory() as directory:
+            plan = backend.RepoDownloadPlan([
+                ("scrcpy-1-x86_64.pkg.tar.zst", 2048),
+            ], [pathlib.Path(directory)])
+            transfer = backend.PacmanTransfer(plan)
+            transfer.feed("scrcpy-1-x86_64 1.0 KiB [#####] 50%\r")
+            transfer.feed("scrcpy-1-x86_64.pkg.tar.zst.sig 300 B [#####] 100%\r")
+            self.assertEqual(transfer.snapshot()["download_bytes"], 1024)
+            self.assertEqual(transfer.snapshot()["download_files_done"], 0)
+
     def test_phase_updates_reflect_installer_output(self):
         self.assertEqual(
             backend.operation_phase("==> Starting build()...", "aur"),
@@ -442,8 +472,19 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(progress.feed("ing vlc\n"), 0)
         self.assertEqual(progress.feed("(3/3) installing firefox\n"), 1)
         self.assertEqual(progress.completed, {"vlc"})
+        self.assertEqual(progress.transaction_done, 2)
+        self.assertEqual(progress.transaction_total, 3)
         # The last step does not count until the backend reports success.
         self.assertEqual(progress.feed(":: Running post-transaction hooks...\n"), 1)
+
+    def test_repeated_pacman_redraw_does_not_count_install_step_twice(self):
+        progress = backend.PackageProgress(["scrcpy"])
+        progress.feed("(1/2) installing dependency 10%\r")
+        progress.feed("(1/2) installing dependency 70%\r(2/2) installing scrcpy\n")
+        self.assertEqual(progress.transaction_done, 1)
+        progress.feed("(1/2) Running post-transaction hooks...\n")
+        self.assertEqual(progress.transaction_done, 2)
+        self.assertEqual(progress.feed("(2/2) Updating desktop database...\n"), 0)
 
     def test_real_process_reports_selected_install_progress(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -464,6 +505,45 @@ class SearchTests(unittest.TestCase):
             self.assertEqual(result["progress_done"], 1)
             self.assertEqual(result["progress_total"], 2)
             self.assertLess(result["progress_done"], result["progress_total"])
+
+    def test_real_tty_reports_live_transfer_before_child_finishes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            script = root / "transfer.py"
+            script.write_text(
+                "import sys, time\n"
+                "assert sys.stdout.isatty()\n"
+                "print(':: Retrieving packages...', flush=True)\n"
+                "print('Total (1/2) 1.0 KiB [###] 25%', end='\\r', flush=True)\n"
+                "time.sleep(0.7)\n"
+                "print('Total (2/2) 3.0 KiB [###] 75%', end='\\r', flush=True)\n"
+                "time.sleep(0.7)\n"
+                "print('(1/2) installing dependency', flush=True)\n"
+                "print('(2/2) installing scrcpy', flush=True)\n"
+            )
+            plan = backend.RepoDownloadPlan([
+                ("dependency-1-x86_64.pkg.tar.zst", 1024),
+                ("scrcpy-1-x86_64.pkg.tar.zst", 3072),
+            ], [root])
+            status = root / "operation-test.json"
+            with patch.object(backend, "repo_download_plan", return_value=plan), \
+                 patch.object(backend, "write_status", wraps=backend.write_status) as writes:
+                backend.run_package_command(
+                    ["python3", str(script)], status, selected=["scrcpy"],
+                )
+            transfer_updates = [
+                call.kwargs for call in writes.call_args_list
+                if call.kwargs.get("download_source") == "pacman"
+            ]
+            self.assertTrue(any(
+                update["download_bytes"] == 1024 and update["download_files_done"] == 1
+                for update in transfer_updates
+            ))
+            self.assertTrue(any(update["download_bytes"] == 3072 for update in transfer_updates))
+            self.assertTrue(any(
+                update.get("packages_done") == 1 and update.get("packages_total") == 2
+                for update in transfer_updates
+            ))
 
     def test_cancel_terminates_aur_build_process_group(self):
         child = unittest.mock.Mock(pid=4242)

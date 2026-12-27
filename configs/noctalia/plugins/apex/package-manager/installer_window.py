@@ -112,6 +112,7 @@ class Installer:
         self.completed = False
         self.progress_determinate = False
         self.progress_total = len(self.names)
+        self.package_steps_known = False
         self.download_determinate = False
         self.download_known = False
         self.download_has_transfer = False
@@ -357,7 +358,11 @@ class Installer:
             else "Waiting for authorization… Use the password popup when prompted."
         )
         self.progress.set_fraction(0)
-        self.progress_determinate = False
+        self.progress_determinate = (
+            self.selection["mode"] == "install"
+            and self.selection["category"] in {"repo", "tui"}
+        )
+        self.package_steps_known = False
         if self.selection["mode"] == "install" and self.selection["category"] in {"repo", "aur", "tui"}:
             self.download_determinate = False
             self.download_known = False
@@ -369,9 +374,13 @@ class Installer:
             self.download_percent.set_label("—")
             self.download_row.set_visible(True)
             self.download_bar.set_visible(True)
-            unit = "app" if len(self.names) == 1 else "apps"
-            self.count_label.set_label(f"Installed 0 of {len(self.names)} {unit}")
-            self.percent_label.set_label("0%")
+            if self.selection["category"] in {"repo", "tui"}:
+                self.count_label.set_label("Install starts after downloads")
+                self.percent_label.set_label("—")
+            else:
+                unit = "app" if len(self.names) == 1 else "apps"
+                self.count_label.set_label(f"Installed 0 of {len(self.names)} {unit}")
+                self.percent_label.set_label("0%")
             self.progress_row.set_visible(True)
         self.progress.set_visible(True)
         self.confirm_button.set_sensitive(False)
@@ -417,9 +426,27 @@ class Installer:
             return True
         if result.get("status") == "running":
             self.update_download(result)
+            packages_done = result.get("packages_done")
+            packages_total = result.get("packages_total")
+            if (
+                self.selection["category"] in {"repo", "tui"}
+                and isinstance(packages_done, int) and not isinstance(packages_done, bool)
+                and isinstance(packages_total, int) and not isinstance(packages_total, bool)
+                and 0 < packages_total and 0 <= packages_done < packages_total
+            ):
+                self.package_steps_known = True
+                self.progress_total = packages_total
+                self.count_label.set_label(
+                    f"Installed {packages_done} of {packages_total} packages"
+                )
+                self.percent_label.set_label(f"{packages_done * 100 // packages_total}%")
+                self.progress_determinate = True
+                self.progress.set_fraction(packages_done / packages_total)
             done = result.get("progress_done")
             total = result.get("progress_total")
-            if (isinstance(done, int) and not isinstance(done, bool)
+            if (not self.package_steps_known
+                    and self.selection["category"] not in {"repo", "tui"}
+                    and isinstance(done, int) and not isinstance(done, bool)
                     and isinstance(total, int) and not isinstance(total, bool)
                     and 0 < total <= len(self.names) and 0 <= done < total):
                 self.progress_total = total
@@ -454,10 +481,15 @@ class Installer:
             self.status.set_label(f"{label} {'installed' if self.action == 'Install' else 'removed'} successfully.")
             self.progress.set_fraction(1)
             if self.progress_row.get_visible():
-                unit = "app" if self.progress_total == 1 else "apps"
-                self.count_label.set_label(
-                    f"Installed {self.progress_total} of {self.progress_total} {unit}"
-                )
+                if self.package_steps_known:
+                    self.count_label.set_label(
+                        f"Installed {self.progress_total} of {self.progress_total} packages"
+                    )
+                else:
+                    unit = "app" if self.progress_total == 1 else "apps"
+                    self.count_label.set_label(
+                        f"Installed {self.progress_total} of {self.progress_total} {unit}"
+                    )
                 self.percent_label.set_label("100%")
             self.progress.set_visible(True)
             self.cancel_button.set_label("Close")
@@ -498,6 +530,13 @@ class Installer:
             self.download_label.set_label("No download needed (already cached)")
             self.download_percent.set_label("")
             return
+        if result.get("download_source") != "pacman":
+            self.download_determinate = False
+            self.download_label.set_label(
+                f"Waiting for live transfer data · {completed}/{files} files"
+            )
+            self.download_percent.set_label("—")
+            return
         fraction = done / total
         self.download_has_transfer = True
         if completed < files:
@@ -505,8 +544,8 @@ class Installer:
         self.download_determinate = True
         self.download_bar.set_fraction(fraction)
         self.download_label.set_label(
-            f"New package data {format_size(done)} / {format_size(total)}"
-            f" · {completed}/{files} files"
+            f"Pacman download ~{format_size(done)} / {format_size(total)}"
+            f" · {completed}/{files} transfers"
         )
         self.download_percent.set_label(f"{round(fraction * 100)}%")
 

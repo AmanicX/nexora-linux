@@ -24,6 +24,7 @@ class InstallerWindowTests(unittest.TestCase):
         installer.download_determinate = False
         installer.download_known = False
         installer.download_has_transfer = False
+        installer.package_steps_known = False
         installer.progress_total = 1
         installer.data_dir = Path(directory)
         installer.changes_enabled = True
@@ -159,21 +160,62 @@ class InstallerWindowTests(unittest.TestCase):
                 "status": "running", "message": "Downloading packages…",
                 "download_bytes": 512, "download_total": 2048,
                 "download_files_done": 0, "download_files_total": 2,
+                "download_source": "pacman",
             }))
             self.assertTrue(installer.poll())
             installer.download_bar.set_fraction.assert_called_with(0.25)
             installer.download_percent.set_label.assert_called_with("25%")
             self.assertIn("512 B / 2.0 KiB", installer.download_label.set_label.call_args.args[0])
-            self.assertIn("New package data", installer.download_label.set_label.call_args.args[0])
-            installer.percent_label.set_label.assert_called_with("0%")
+            self.assertIn("Pacman download", installer.download_label.set_label.call_args.args[0])
+            installer.percent_label.set_label.assert_called_with("—")
             installer.status_path.write_text(json.dumps({
                 "status": "running", "message": "Installing packages…",
                 "download_bytes": 2048, "download_total": 2048,
                 "download_files_done": 2, "download_files_total": 2,
+                "download_source": "pacman",
             }))
             self.assertTrue(installer.poll())
             installer.download_bar.set_fraction.assert_called_with(1)
             installer.download_percent.set_label.assert_called_with("100%")
+
+    def test_unreadable_staging_files_pulse_instead_of_claiming_zero_percent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            installer = self.make_installer(directory)
+            installer.selection["category"] = "repo"
+            with patch.object(window_module.subprocess, "Popen"), \
+                 patch.object(window_module.GLib, "timeout_add"):
+                installer.confirm()
+            installer.status_path.write_text(json.dumps({
+                "status": "running", "message": "Downloading packages…",
+                "download_bytes": 0, "download_total": 8192,
+                "download_files_done": 0, "download_files_total": 4,
+            }))
+            self.assertTrue(installer.poll())
+            installer.download_bar.pulse.assert_called()
+            installer.download_percent.set_label.assert_called_with("—")
+            self.assertIn("Waiting for live transfer data",
+                          installer.download_label.set_label.call_args.args[0])
+            installer.count_label.set_label.assert_called_with("Install starts after downloads")
+
+    def test_repo_install_counts_dependency_steps_when_installing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            installer = self.make_installer(directory)
+            installer.selection["category"] = "repo"
+            with patch.object(window_module.subprocess, "Popen"), \
+                 patch.object(window_module.GLib, "timeout_add"):
+                installer.confirm()
+            installer.status_path.write_text(json.dumps({
+                "status": "running", "message": "Installing protobuf…",
+                "packages_done": 2, "packages_total": 4,
+                "progress_done": 0, "progress_total": 1,
+            }))
+            self.assertTrue(installer.poll())
+            installer.count_label.set_label.assert_called_with("Installed 2 of 4 packages")
+            installer.percent_label.set_label.assert_called_with("50%")
+            installer.progress.set_fraction.assert_called_with(0.5)
+            installer.status_path.write_text(json.dumps({"status": "done"}))
+            self.assertFalse(installer.poll())
+            installer.count_label.set_label.assert_called_with("Installed 4 of 4 packages")
 
     def test_cached_download_stays_zero_and_never_claims_complete_transfer(self):
         with tempfile.TemporaryDirectory() as directory:

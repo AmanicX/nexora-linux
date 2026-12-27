@@ -1,4 +1,4 @@
-<h1 align="center">✦ Nexora v3.1.6</h1>
+<h1 align="center">✦ Nexora v3.1.7</h1>
 
 <p align="center">
   <strong>A script-based desktop setup installer transforming Arch Linux into an elegant, high-performance Wayland environment.</strong>
@@ -21,6 +21,13 @@
 ## ✦ Overview
 
 **Nexora is NOT an ISO.** It is a modular, script-based desktop setup installer.
+
+**v3.1.7 shows live repo transfer and dependency progress:** The packager reads
+pacman's transfer percentage and file count directly, since its private
+download staging directory cannot be inspected by the popup. Downloaded bytes
+are approximate from pacman's percentage; the bar pulses when no live
+percentage is available. Once installation begins, the second bar counts
+completed package steps, including dependencies.
 
 **v3.1.6 fixes Windows runner installation without selecting an `.exe`:**
 Select Proton or Wine in `/packager install winexe` and approve its system
