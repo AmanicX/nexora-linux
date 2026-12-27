@@ -1,5 +1,14 @@
 # Changelog
 
+## v3.1.6 — Install Windows runners without an executable
+
+- Answer pacman's confirmation non-interactively after the user approves Wine
+  or umu-launcher in the graphical dialog. Do not let a hidden `[Y/n]` prompt
+  stall the install; authentication still uses the graphical polkit agent.
+- Allow GE-Proton and the Steam Linux Runtime to be downloaded from the
+  Windows app popup before choosing an `.exe`. The large runtime download
+  remains a separate, explicit approval after installing umu-launcher.
+
 ## v3.1.5 — Accurate download progress and mouse acceleration choice
 
 - Exclude complete archives and resumed bytes present before the install from

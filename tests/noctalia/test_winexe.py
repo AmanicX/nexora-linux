@@ -33,6 +33,90 @@ with patch.dict(sys.modules, {"backend": backend, "portal_chooser": portal_choos
 
 
 class WinexeTests(unittest.TestCase):
+    def test_runner_install_never_waits_for_terminal_confirmation(self):
+        for installer, binary, package in (
+            (backend.install_proton, "detect_proton", "umu-launcher"),
+            (backend.install_wine, "detect_wine", "wine"),
+        ):
+            with self.subTest(package=package), \
+                 patch.object(backend, "is_arch", return_value=True), \
+                 patch.object(backend.shutil, "which", return_value="/usr/bin/pkexec"), \
+                 patch.object(backend, binary, return_value=f"/usr/bin/{package}"), \
+                 patch.object(backend.subprocess, "run",
+                              return_value=SimpleNamespace(returncode=0)) as run:
+                self.assertEqual(installer(), f"/usr/bin/{package}")
+                self.assertEqual(run.call_args.args[0], [
+                    "pkexec", "pacman", "-S", "--needed", "--noconfirm", "--", package,
+                ])
+                self.assertIs(run.call_args.kwargs["stdin"], backend.subprocess.DEVNULL)
+
+    def test_proton_install_with_no_exe_can_open_runtime_download(self):
+        popup = window.Window.__new__(window.Window)
+        popup.runner_mode = "proton"
+        popup.proton = None
+        popup.wine = None
+        popup.exe = None
+        popup.status = Mock()
+        popup.update = Mock()
+        popup.work = lambda action, done: done(action(), None)
+        with patch.object(window.backend, "install_proton", return_value="/usr/bin/umu-run"):
+            popup.install_choice(Mock(choose_finish=Mock(return_value=1)), Mock(), "proton")
+        self.assertEqual(popup.proton, "/usr/bin/umu-run")
+        popup.open_proton_setup_popup = Mock()
+        missing = {"ready": False, "estimated_mb": 700, "missing": ["GE-Proton"]}
+        with patch.object(window.backend, "proton_runtime_status", return_value=missing), \
+             patch.object(window.Gtk, "AlertDialog") as dialog:
+            popup.install()
+        popup.open_proton_setup_popup.assert_called_once_with(
+            missing, "/usr/bin/umu-run", continue_to_test=False,
+        )
+        with tempfile.TemporaryDirectory() as directory, \
+             patch.dict(os.environ, {"XDG_DATA_HOME": directory}):
+            self.assertEqual(
+                popup.proton_setup_prefix(False),
+                Path(directory) / "nexora-winexe/runtime-setup",
+            )
+        dialog.assert_not_called()
+        popup._launch_test_run = Mock()
+        popup.finish_proton_setup(Mock(), "/usr/bin/umu-run", False, None)
+        popup._launch_test_run.assert_not_called()
+        popup.status.set_label.assert_called_with(
+            "Proton is ready. Choose an .exe whenever you want to add an app."
+        )
+
+    def test_proton_runtime_download_button_visible_without_exe(self):
+        popup = window.Window.__new__(window.Window)
+        popup.runner_mode = "proton"
+        popup.proton = "/usr/bin/umu-run"
+        popup.wine = None
+        popup.exe = None
+        popup.busy = False
+        popup.tested = False
+        popup.confirmed = False
+        popup.recommended_reason = ""
+        popup.setup = Mock()
+        popup.test = Mock()
+        popup.choose = Mock()
+        popup.success = Mock()
+        popup.name = Mock()
+        popup.icon = Mock()
+        popup.save = Mock()
+        popup.runner_hint = Mock()
+        popup.status = Mock()
+        popup.runner_buttons = {"proton": Mock()}
+        with patch.object(window.backend, "proton_runtime_status", return_value={
+            "ready": False, "estimated_mb": 700,
+        }):
+            popup.update()
+        popup.setup.set_visible.assert_called_with(True)
+        popup.setup.set_label.assert_called_with("Download Proton runtime (~700 MB)")
+        popup.test.set_sensitive.assert_called_with(False)
+        with patch.object(window.backend, "proton_runtime_status", return_value={
+            "ready": True, "estimated_mb": 0,
+        }):
+            popup.update()
+        popup.setup.set_visible.assert_called_with(False)
+
     def test_detect_existing_user_local_wine(self):
         wine = backend.detect_wine()
         # An installed runner is selected even when /usr/bin/wine is missing.

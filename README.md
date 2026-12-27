@@ -1,4 +1,4 @@
-<h1 align="center">✦ Nexora v3.1.5</h1>
+<h1 align="center">✦ Nexora v3.1.6</h1>
 
 <p align="center">
   <strong>A script-based desktop setup installer transforming Arch Linux into an elegant, high-performance Wayland environment.</strong>
@@ -21,6 +21,13 @@
 ## ✦ Overview
 
 **Nexora is NOT an ISO.** It is a modular, script-based desktop setup installer.
+
+**v3.1.6 fixes Windows runner installation without selecting an `.exe`:**
+Select Proton or Wine in `/packager install winexe` and approve its system
+package installation in the graphical dialog; pacman no longer waits on a
+hidden `[Y/n]` prompt. After installing umu-launcher, **Download Proton
+runtime** installs GE-Proton and the Steam Linux Runtime without requiring an
+`.exe`, with separate confirmation for the larger download.
 
 **v3.1.5 corrects download progress and adds a mouse choice:** Already-cached
 package archives no longer appear as new downloads. The installer asks whether

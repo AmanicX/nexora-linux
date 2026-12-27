@@ -149,12 +149,16 @@ class Window:
         kind = self.active_runner_kind()
         runner = self.active_runner_path()
         label_kind = "Proton" if kind == "proton" else "Wine"
+        runtime = backend.proton_runtime_status() if kind == "proton" and runner else None
         self.setup.set_label(
-            "Install Standalone Proton (umu-launcher)"
+            ("Install Standalone Proton (umu-launcher)" if not runner
+             else f"Download Proton runtime (~{runtime['estimated_mb']} MB)")
             if kind == "proton" else "Install Wine (requires authentication)"
         )
         self.test.set_label(f"Test-run with {label_kind}")
-        self.setup.set_visible(not runner and backend.is_arch())
+        self.setup.set_visible(
+            (not runner and backend.is_arch()) or bool(runtime and not runtime["ready"])
+        )
         self.choose.set_sensitive(not self.busy)
         self.setup.set_sensitive(not self.busy)
         for btn in self.runner_buttons.values():
@@ -184,7 +188,10 @@ class Window:
                     if backend.is_arch() else "Wine not found. Install Wine for this system, then reopen."
                 )
         elif runner and not self.exe and not self.busy:
-            self.status.set_label(f"Using {label_kind}: {runner}")
+            self.status.set_label(
+                "umu-launcher is installed. Download the Proton runtime above, or choose an .exe."
+                if runtime and not runtime["ready"] else f"Using {label_kind}: {runner}"
+            )
         elif self.exe and self.recommended_reason and not self.tested and not self.busy:
             prefix_note = "Auto: " if self.runner_mode == "auto" else f"Manual ({label_kind}): "
             existing = getattr(self, "existing_entry", None)
@@ -255,11 +262,16 @@ class Window:
 
     def install(self, *_):
         kind = self.active_runner_kind()
+        if kind == "proton" and self.proton:
+            runtime = backend.proton_runtime_status()
+            if not runtime["ready"]:
+                self.open_proton_setup_popup(runtime, self.proton, continue_to_test=False)
+            return
         pkg = "umu-launcher" if kind == "proton" else "wine"
         title = "Install Standalone Proton (umu-launcher)?" if kind == "proton" else "Install system Wine?"
         dialog = Gtk.AlertDialog(
             message=title,
-            detail=f"This runs pkexec pacman -S --needed {pkg}. Your password may be requested. No package is installed without your approval.",
+            detail=f"This runs pkexec pacman -S --needed --noconfirm {pkg}. Your password may be requested. No package is installed without your approval.",
             buttons=["Cancel", "Install"],
             cancel_button=0, default_button=0,
         )
@@ -298,7 +310,10 @@ class Window:
                 return
         self._launch_test_run(kind, runner)
 
-    def open_proton_setup_popup(self, rt_status, runner):
+    def proton_setup_prefix(self, continue_to_test):
+        return self.prefix if continue_to_test else backend.app_home() / "runtime-setup"
+
+    def open_proton_setup_popup(self, rt_status, runner, continue_to_test=True):
         popup = Gtk.Window(
             transient_for=self.window,
             modal=True,
@@ -350,7 +365,7 @@ class Window:
         btn_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         btn_row.set_halign(Gtk.Align.END)
         cancel_btn = Gtk.Button(label="Cancel")
-        download_btn = Gtk.Button(label="Download & Continue")
+        download_btn = Gtk.Button(label="Download & Continue" if continue_to_test else "Download runtime")
         download_btn.add_css_class("suggested-action")
         btn_row.append(cancel_btn)
         btn_row.append(download_btn)
@@ -404,7 +419,8 @@ class Window:
             def worker():
                 try:
                     backend.setup_proton_runtime(
-                        runner, self.prefix, on_progress=on_progress, cancel_event=cancel_event
+                        runner, self.proton_setup_prefix(continue_to_test),
+                        on_progress=on_progress, cancel_event=cancel_event,
                     )
                     err = None
                 except Exception as exc:
@@ -414,14 +430,7 @@ class Window:
             def finish(err):
                 downloading["active"] = False
                 downloading["closed"] = True
-                self.busy = False
-                if err:
-                    self.update()
-                    self.status.set_label(f"Proton setup interrupted: {err}")
-                    popup.close()
-                else:
-                    popup.close()
-                    self._launch_test_run("proton", runner)
+                self.finish_proton_setup(popup, runner, continue_to_test, err)
                 return False
 
             threading.Thread(target=worker, daemon=True).start()
@@ -430,6 +439,17 @@ class Window:
         download_btn.connect("clicked", on_download)
         popup.connect("close-request", on_close_request)
         popup.present()
+
+    def finish_proton_setup(self, popup, runner, continue_to_test, error):
+        self.busy = False
+        self.update()
+        popup.close()
+        if error:
+            self.status.set_label(f"Proton setup interrupted: {error}")
+        elif continue_to_test:
+            self._launch_test_run("proton", runner)
+        else:
+            self.status.set_label("Proton is ready. Choose an .exe whenever you want to add an app.")
 
     def _launch_test_run(self, kind, runner):
         prefix, exe = self.prefix, self.exe

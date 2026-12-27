@@ -784,8 +784,8 @@ def install_wine():
     if not is_arch() or not shutil.which("pkexec"):
         raise RuntimeError("Automatic Wine installation requires Arch Linux and pkexec")
     result = subprocess.run(
-        ["pkexec", "pacman", "-S", "--needed", "--", "wine"],
-        capture_output=True, text=True,
+        ["pkexec", "pacman", "-S", "--needed", "--noconfirm", "--", "wine"],
+        stdin=subprocess.DEVNULL, capture_output=True, text=True,
     )
     if result.returncode:
         raise RuntimeError((result.stderr or result.stdout).strip()[-600:] or "Wine installation declined")
@@ -800,8 +800,8 @@ def install_proton():
     if not is_arch() or not shutil.which("pkexec"):
         raise RuntimeError("Automatic Proton installation requires Arch Linux and pkexec")
     result = subprocess.run(
-        ["pkexec", "pacman", "-S", "--needed", "--", "umu-launcher"],
-        capture_output=True, text=True,
+        ["pkexec", "pacman", "-S", "--needed", "--noconfirm", "--", "umu-launcher"],
+        stdin=subprocess.DEVNULL, capture_output=True, text=True,
     )
     if result.returncode:
         raise RuntimeError((result.stderr or result.stdout).strip()[-600:] or "Proton installation declined")

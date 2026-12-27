@@ -1,6 +1,6 @@
 id = "apex/winexe"
 name = "Windows executable"
-version = "0.1.0"
+version = "0.1.1"
 plugin_api = 42
 author = "apex"
 description = "Test and register Windows executables with Wine."
